@@ -5,7 +5,7 @@
 # - When the box starts, checks GitHub for a newer Luma TV and asks:
 #   Update now / Not now / Skip this version. It never updates on its own.
 # - Menu > Setup > Luma TV: check GitHub now, update from a USB stick,
-#   and switch the start-up check on or off.
+#   switch the start-up check on or off, and hide locked (paid) channels.
 #
 # GitHub updates are described by version.json in the repo. Every file is
 # downloaded and checked against its sha256 before anything is written, and
@@ -31,6 +31,8 @@ except ImportError:  # Python 2 (OpenPLi 8)
 
 from twisted.internet import reactor, threads
 
+from enigma import eDVBDB, eServiceReference
+
 from Components.config import config, configfile, ConfigSubsection, ConfigText, ConfigYesNo
 from Components.Console import Console
 from Plugins.Plugin import PluginDescriptor
@@ -51,9 +53,22 @@ USB_ROOTS = ("/media", "/autofs")
 SKIP_MOUNTS = ("net", "autofs")
 BOOT_DELAY = 40  # seconds after start-up, so the network is up
 
+# Hiding locked channels: services get enigma2's "don't show" flag, so they
+# disappear from the All, Satellites and Provider lists. Only services hidden
+# by Luma TV are listed in HIDDEN_LIST, so switching it off restores exactly those.
+LAMEDB = "/etc/enigma2/lamedb"
+HIDDEN_LIST = "/etc/enigma2/lumatv_hidden"
+FREE_LIST = os.path.join(PLUGIN_DIR, "free_channels.txt")  # checked free on this dish
+DONT_SHOW = 2
+TV_TYPES = (1, 17, 22, 25, 31, 134, 195, 211)
+# Pay platforms on Hot Bird that don't always mark their channels as encrypted.
+PAY_PROVIDERS = ("polsat", "canal+", "nc+", "skyitalia", "sky italia", "nova", "orange", "m7 group", "upc", "tvn")
+
 config.plugins.lumatv = ConfigSubsection()
 config.plugins.lumatv.check_on_start = ConfigYesNo(default=True)
 config.plugins.lumatv.skipped = ConfigText(default="", fixed_size=False)
+config.plugins.lumatv.hide_locked = ConfigYesNo(default=True)
+config.plugins.lumatv.lock_icons_set = ConfigYesNo(default=False)
 
 
 # ---------------------------------------------------------------- helpers
@@ -172,6 +187,111 @@ def _save(element):
 	configfile.save()
 
 
+def _read_lines(path):
+	try:
+		with open(path) as f:
+			return [line.strip() for line in f if line.strip()]
+	except (IOError, OSError):
+		return []
+
+
+def _write_lines(path, lines):
+	with open(path, "w") as f:
+		f.write("\n".join(lines) + ("\n" if lines else ""))
+
+
+def read_services():
+	"""(sref, name, provider, has_ca, flags, type) for every service in lamedb."""
+	with open(LAMEDB) as f:
+		lines = f.read().split("\n")
+	try:
+		i = lines.index("services") + 1
+	except ValueError:
+		return []
+	result = []
+	while i + 2 < len(lines) and lines[i] != "end":
+		ids, name, meta = lines[i].split(":"), lines[i + 1], lines[i + 2]
+		i += 3
+		try:
+			sid, ns, tsid, onid, stype = int(ids[0], 16), int(ids[1], 16), int(ids[2], 16), int(ids[3], 16), int(ids[4])
+		except (IndexError, ValueError):
+			continue
+		fields = meta.split(",")
+		provider = ""
+		flags = 0
+		has_ca = False
+		for field in fields:
+			if field.startswith("p:"):
+				provider = field[2:]
+			elif field.startswith("f:"):
+				try:
+					flags = int(field[2:], 16)
+				except ValueError:
+					pass
+			elif field.startswith("C:"):
+				has_ca = True
+		sref = "1:0:%X:%X:%X:%X:%X:0:0:0:" % (stype, sid, tsid, onid, ns)
+		result.append((sref, name, provider, has_ca, flags, stype))
+	return result
+
+
+def locked_services():
+	free = set(_read_lines(FREE_LIST))
+	db = eDVBDB.getInstance()
+	locked = []
+	for sref, name, provider, has_ca, flags, stype in read_services():
+		if stype not in TV_TYPES or sref in free:
+			continue
+		crypted = has_ca
+		if not crypted:
+			try:
+				crypted = db.isCrypted(eServiceReference(sref))
+			except Exception:
+				pass
+		low = provider.lower()
+		if crypted or any(p in low for p in PAY_PROVIDERS):
+			locked.append((sref, flags))
+	return locked
+
+
+def apply_hiding(hide):
+	"""Hide (or show again) locked channels. Returns how many are hidden."""
+	db = eDVBDB.getInstance()
+	ours = set(_read_lines(HIDDEN_LIST))
+	target = set()
+	if hide:
+		for sref, flags in locked_services():
+			if sref in ours or not flags & DONT_SHOW:  # leave channels hidden by something else alone
+				target.add(sref)
+	for sref in ours - target:
+		db.removeFlag(eServiceReference(sref), DONT_SHOW)
+	for sref in target - ours:
+		db.addFlag(eServiceReference(sref), DONT_SHOW)
+	_write_lines(HIDDEN_LIST, sorted(target))
+	if ours != target:
+		db.saveServicelist()
+		try:
+			from Components.ServiceList import refreshServiceList
+			refreshServiceList()
+		except Exception:
+			pass
+	return len(target)
+
+
+def show_lock_icons():
+	"""Once: switch on the padlock next to locked channels in the channel list."""
+	if config.plugins.lumatv.lock_icons_set.value:
+		return
+	try:
+		if config.usage.crypto_icon_mode.value == "0":
+			config.usage.crypto_icon_mode.value = "1"
+			config.usage.crypto_icon_mode.save()
+	except AttributeError:
+		pass
+	config.plugins.lumatv.lock_icons_set.value = True
+	_save(config.plugins.lumatv.lock_icons_set)
+
+
 # ---------------------------------------------------------------- dialogs
 
 class Updater(object):
@@ -259,7 +379,9 @@ class Updater(object):
 
 	def menu(self):
 		on = config.plugins.lumatv.check_on_start.value
+		hide = config.plugins.lumatv.hide_locked.value
 		choices = [
+			("Hide locked (paid) channels: %s" % ("On" if hide else "Off"), "hide"),
 			("Check GitHub for updates now", "github"),
 			("Update from USB stick", "usb"),
 			("Ask about updates when the box starts: %s" % ("On" if on else "Off"), "toggle"),
@@ -279,6 +401,20 @@ class Updater(object):
 			setting.value = not setting.value
 			_save(setting)
 			self.menu()
+		elif key == "hide":
+			setting = config.plugins.lumatv.hide_locked
+			setting.value = not setting.value
+			_save(setting)
+			try:
+				count = apply_hiding(setting.value)
+			except Exception as e:
+				self.session.open(MessageBox, "Couldn't change the channel lists.\n\n%s" % e, MessageBox.TYPE_ERROR)
+				return
+			if setting.value:
+				text = "%d locked channels are now hidden from the channel lists." % count
+			else:
+				text = "All channels are showing again. Locked ones have a padlock next to them."
+			self.session.openWithCallback(lambda answer: self.menu(), MessageBox, text, MessageBox.TYPE_INFO, timeout=6)
 
 
 # ---------------------------------------------------------------- hooks
@@ -299,10 +435,20 @@ def _boot_check():
 	_updater.check(silent=True)
 
 
+def _boot_channels():
+	try:
+		show_lock_icons()
+		if config.plugins.lumatv.hide_locked.value:
+			print("[LumaTV] hidden locked channels:", apply_hiding(True))
+	except Exception as e:
+		print("[LumaTV] couldn't hide locked channels:", e)
+
+
 def sessionstart(reason, session=None, **kwargs):
 	global _updater
 	if reason == 0 and session is not None:
 		_updater = Updater(session)
+		reactor.callLater(8, _boot_channels)
 		reactor.callLater(BOOT_DELAY, _boot_check)
 
 

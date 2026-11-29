@@ -4,10 +4,14 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Install
 - **From GitHub (box on the network):** in OpenWebif, or with `opkg install`, install
-  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.0.0_all.ipk`
+  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.1.0_all.ipk`
 - **From a USB stick:** copy the `.ipk` file from `releases/` onto the stick as it is (don't unzip it), plug it in, then
   **Menu > Setup > Luma TV > Update from USB stick** (or `opkg install /media/usb/<file>.ipk` the first time).
 - Switch it on: **Menu > Setup > System > GUI Settings > GUI Skin > LumaTV**.
+
+## Channels
+- **Hide locked (paid) channels** (on by default): locked channels disappear from the All, Satellites and Provider lists. Switch it in **Menu > Setup > Luma TV**. With it off, locked channels show a padlock in the list.
+- `plugin/free_channels.txt` lists channels checked as free on this dish, so they're never hidden.
 
 ## Updates
 - When the box starts it reads `version.json` from this repo. If there's a newer version it asks

@@ -12,6 +12,80 @@
 	</output>
 	<include filename="skin_base.xml"/>
 
+	<screen name="InfoBarTemplate">
+		<!-- Luma TV 1.1.0: channel banner; locked channels say LOCKED, no HbbTV badge -->
+		<widget source="session.CurrentService" render="Picon" position="70,868" size="220,132" alphatest="blend" transparent="1" zPosition="2">
+			<convert type="ServiceName">Reference</convert>
+		</widget>
+		<widget source="session.CurrentService" render="ChannelNumber" position="340,826" size="90,40" font="Medium;30" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2"/>
+		<widget source="session.CurrentService" render="Label" position="430,826" size="1000,40" font="Medium;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
+			<convert type="ServiceName">Name</convert>
+		</widget>
+		<widget source="session.Event_Now" render="Label" position="340,868" size="1200,66" font="Medium;52" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
+			<convert type="EventName">Name</convert>
+		</widget>
+		<widget source="session.Event_Now" render="Label" position="340,940" size="100,40" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
+			<convert type="EventTime">StartTime</convert>
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget source="session.Event_Now" render="Label" position="430,940" size="130,40" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
+			<convert type="EventTime">EndTime</convert>
+			<convert type="ClockToText">Format:- %H:%M</convert>
+		</widget>
+		<widget source="session.Event_Now" render="Label" position="580,940" size="300,40" font="Regular;30" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
+			<convert type="EventTime">Remaining</convert>
+			<convert type="RemainingToText"/>
+		</widget>
+		<widget source="session.Event_Now" render="Progress" position="340,992" size="1200,6" pixmap="infobar/pbar_slim.png" backgroundColor="un33333a" transparent="0" borderWidth="0" zPosition="2">
+			<convert type="EventTime">Progress</convert>
+		</widget>
+		<eLabel text="Next" position="340,1012" size="110,40" font="Medium;28" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2"/>
+		<widget source="session.Event_Next" render="Label" position="450,1012" size="100,40" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
+			<convert type="EventTime">StartTime</convert>
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget source="session.Event_Next" render="Label" position="550,1012" size="990,40" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
+			<convert type="EventName">Name</convert>
+		</widget>
+		<widget source="global.CurrentTime" render="Label" position="1560,836" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="2">
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget source="global.CurrentTime" render="Label" position="1360,906" size="500,36" font="Regular;26" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="2">
+			<convert type="ClockToText">Date</convert>
+		</widget>
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_4_3.png" position="1800,962" size="60,32" zPosition="3" alphatest="blend">
+			<convert type="ServiceInfo">IsSDAndNotWidescreen</convert>
+			<convert type="ConditionalShowHide"/>
+		</widget>
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_16_9.png" position="1800,962" size="60,32" zPosition="3" alphatest="blend">
+			<convert type="ServiceInfo">IsSDAndWidescreen</convert>
+			<convert type="ConditionalShowHide"/>
+		</widget>
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_hd.png" position="1800,962" size="60,32" zPosition="4" alphatest="blend">
+			<convert type="ServiceInfo">IsHD</convert>
+			<convert type="ConditionalShowHide"/>
+		</widget>
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_4k.png" position="1800,962" size="60,32" zPosition="5" alphatest="blend">
+			<convert type="ServiceInfo">Is4K</convert>
+			<convert type="ConditionalShowHide"/>
+		</widget>
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_txt_on.png" position="1742,962" size="50,32" zPosition="3" alphatest="blend">
+			<convert type="ServiceInfo">HasTelext</convert>
+			<convert type="ConditionalShowHide"/>
+		</widget>
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_dolby_on.png" position="1684,962" size="50,32" zPosition="3" alphatest="blend">
+			<convert type="ServiceInfo">IsMultichannel</convert>
+			<convert type="ConditionalShowHide"/>
+		</widget>
+		<widget source="session.CurrentService" render="FixedLabel" text="LOCKED" position="1544,962" size="132,32" font="Bold;22" foregroundColor="#000A0F1C" backgroundColor="#00F59E0B" cornerRadius="8" halign="center" valign="center" zPosition="3">
+			<convert type="ServiceInfo">IsCrypted</convert>
+			<convert type="ConditionalShowHide"/>
+		</widget>
+		<widget source="session.RecordState" render="Pixmap" pixmap="buttons/rec.png" position="1506,963" size="30,30" zPosition="3" alphatest="on">
+			<convert type="ConditionalShowHide"/>
+		</widget>
+	</screen>
+
 	<screen name="MenuTemplate">
 		<!-- Luma TV 1.0.1: menu down the left over live TV, with the Luma TV wordmark -->
 		<ePixmap pixmap="menu/shade_bottom.png" position="0,940" size="1920,140" alphatest="off" zPosition="-2"/>
