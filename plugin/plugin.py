@@ -9,7 +9,10 @@
 # - Countries with flags and categories, built from the checked free channels
 #   with the rules in countries.json, written as normal channel lists.
 # - All free channels with flags, channel list colour buttons, hide paid channels.
-# - Copy channel logos (picons) from another box on the network.
+# - Channel logos: downloaded from the picons project (github.com/picons/picons) for the
+#   channels on this dish, or copied from another box on the network.
+# - Luma TV start-up picture instead of OpenPLi's (the original is kept and put back if
+#   it's switched off).
 # - Fit to screen for TVs that zoom in and cut off the edges.
 # - Updates from GitHub (asked at start-up, never forced) or a USB stick.
 #
@@ -84,6 +87,12 @@ DECIDED = ("free", "locked", "dead")
 ADULT = re.compile(r"xxx|\bsex|erot|\badult|porn|hustler|dorcel|playboy|vivid|\bprivate\b|redlight|babes|brazzers|penthouse|18\+|\bxxl\b", re.I)
 PICON_DIRS = ("/usr/share/enigma2/picon", "/picon", "/media/hdd/picon", "/media/usb/picon", "/media/USB/picon", "/media/mmc/picon", "/data/picon")
 FB_LEFT = "/proc/stb/fb/dst_left"
+LOGO_INDEX = os.path.join(PLUGIN_DIR, "logos_13e.txt")
+LOGO_URL = "https://raw.githubusercontent.com/picons/picons/master/build-source/logos/"
+BOOTLOGO = "/usr/share/bootlogo.mvi"
+BOOTLOGO_BACKUP = "/usr/share/bootlogo.mvi.openpli"
+OUR_BOOTLOGO = os.path.join(PLUGIN_DIR, "bootlogo.mvi")
+LOG_FILE = "/tmp/lumatv.log"
 
 BOUQUET_REF = '1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "%s" ORDER BY bouquet'
 HINT = "OK  select        EXIT  back"
@@ -104,6 +113,11 @@ config.plugins.lumatv.channel_buttons = ConfigYesNo(default=True)
 config.plugins.lumatv.catalog_hash = ConfigText(default="", fixed_size=False)
 config.plugins.lumatv.check_asked = ConfigYesNo(default=False)
 config.plugins.lumatv.fit = ConfigText(default="", fixed_size=False)  # "x,y" margins, only used if the box has no overscan plugin
+config.plugins.lumatv.check_state = ConfigText(default="", fixed_size=False)  # "", "stopped" or "done"
+config.plugins.lumatv.check_asked_day = ConfigText(default="", fixed_size=False)
+config.plugins.lumatv.logos_auto = ConfigYesNo(default=True)
+config.plugins.lumatv.logos_last = ConfigText(default="", fixed_size=False)
+config.plugins.lumatv.bootlogo = ConfigYesNo(default=True)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -197,6 +211,17 @@ def _popup(text, seconds=5, popup_id="LumaTV"):
 		AddPopup(_n(text), MessageBox.TYPE_INFO, seconds, popup_id)
 	except Exception as e:
 		print("[LumaTV]", text, e)
+
+
+def _log(*parts):
+	"""Print to the enigma2 log and keep a copy in /tmp/lumatv.log (cleared when the box restarts)."""
+	line = " ".join(_u(p) if isinstance(p, bytes) else (p if isinstance(p, type(u"")) else str(p)) for p in parts)
+	print("[LumaTV]", _n(line))
+	try:
+		with open(LOG_FILE, "ab") as f:
+			f.write(_b(time.strftime("%H:%M:%S ") + line + "\n"))
+	except (IOError, OSError):
+		pass
 
 
 def _show(session, text, timeout=8, kind=None):
@@ -838,6 +863,165 @@ def _use_picon_folder(folder):
 	_refresh_lists()
 
 
+def _logo_index():
+	index = {}
+	for line in _read_lines(LOGO_INDEX):
+		if "=" in line and not line.startswith("#"):
+			key, name = line.split("=", 1)
+			index[key.strip().upper()] = name.strip()
+	return index
+
+
+def logo_jobs(srefs, index=None):
+	"""[(file name on the box, logo file in the picons project)] for the channels that have a logo."""
+	index = _logo_index() if index is None else index
+	jobs = []
+	seen = set()
+	for sref in srefs:
+		f = sref.split(":")
+		if len(f) < 10:
+			continue
+		name = index.get("_".join(f[3:7]).upper())
+		if not name and not f[6].upper().endswith("0000"):
+			name = index.get("_".join(f[3:6] + [f[6][:-4] + "0000"]).upper())
+		if name and re.match(r"^[\w.+-]+\.(svg|png)$", name):
+			filename = "_".join(f[:10]).upper() + "." + name.rsplit(".", 1)[1]
+			if filename not in seen:
+				seen.add(filename)
+				jobs.append((filename, name))
+	return jobs
+
+
+def _has_logo(folders, filename):
+	stem = filename.rsplit(".", 1)[0]
+	return any(os.path.exists(os.path.join(folder, stem + ext)) for folder in folders for ext in (".png", ".svg"))
+
+
+def visible_channels():
+	"""Channels that show in the lists: free and unchecked ones, and paid ones when they aren't hidden."""
+	checks = load_checks()
+	free = set(_read_lines(FREE_LIST))
+	show = ("free", "unknown") if config.plugins.lumatv.hide_locked.value else ("free", "unknown", "locked")
+	return [sref for sref, name, provider, has_ca, flags, stype in read_services()
+		if stype in TV_TYPES and channel_status(sref, has_ca, checks, free) in show]
+
+
+def _fetch_logo(name):
+	for attempt in range(3):
+		try:
+			return urlopen(Request(LOGO_URL + quote(name), headers={"User-Agent": "LumaTV"}), timeout=20).read()
+		except HTTPError as e:
+			if e.code != 429:  # 429: GitHub asks us to slow down
+				return None
+			time.sleep(20 * (attempt + 1))
+		except Exception:
+			time.sleep(2)
+	return None
+
+
+def download_logos(srefs):
+	"""Runs in a worker thread: fetches missing logos. Returns (added, already there, with a logo, folder)."""
+	jobs = logo_jobs(srefs)
+	if not jobs:
+		return 0, 0, 0, None
+	folders = [d for d in PICON_DIRS if os.path.isdir(d)]
+	todo = [job for job in jobs if not _has_logo(folders, job[0])]
+	have = len(jobs) - len(todo)
+	if not todo:
+		return 0, have, len(jobs), folders[0] if folders else None
+	target = picon_target(len(todo) * 60 * 1024)
+	_makedirs(target)
+	added = [0]
+	lock = threading.Lock()
+
+	def worker():
+		while True:
+			with lock:
+				if not todo:
+					return
+				filename, name = todo.pop()
+			data = _fetch_logo(name)
+			if not data or len(data) > 300 * 1024:  # very large pictures make the channel list slow
+				continue
+			if not (data[:4] == b"\x89PNG" or b"<svg" in data[:4096]):
+				continue
+			try:
+				_write_bytes(os.path.join(target, filename), data)
+			except (IOError, OSError) as e:
+				_log("logo not saved:", filename, e)
+				continue
+			with lock:
+				added[0] += 1
+
+	workers = [threading.Thread(target=worker) for _ in range(3)]
+	for w in workers:
+		w.start()
+	for w in workers:
+		w.join()
+	return added[0], have, len(jobs), target
+
+
+_logo_busy = [False]
+
+
+def get_logos(session, notify="popup"):
+	"""Download logos for the channels in the lists, in the background.
+
+	notify: "popup" (a short note when it's done), "box" (a message, when asked from the menu) or None.
+	"""
+	if _logo_busy[0]:
+		if notify == "box":
+			_show(session, "Channel logos are already downloading.", 5)
+		return
+	_logo_busy[0] = True
+	config.plugins.lumatv.logos_last.value = time.strftime("%Y-%m-%d")
+	_save(config.plugins.lumatv.logos_last)
+	if notify == "box":
+		_show(session, "Downloading channel logos. This takes a few minutes - you can carry on watching.", 8)
+	job = threads.deferToThread(download_logos, visible_channels())
+
+	def done(result):
+		_logo_busy[0] = False
+		added, have, total, folder = result
+		_log("logos: %d added, %d already there, %d channels have one" % (added, have, total))
+		if folder and (added or have):
+			_use_picon_folder(folder)
+		if notify == "box":
+			if not total:
+				text = "No logos were found for your channels."
+			elif added:
+				text = "Added %d channel logos. %d of your channels now have one." % (added, added + have)
+			elif have >= total:
+				text = "Your channels already have their logos (%d)." % have
+			else:
+				text = "Couldn't download the logos.\n\nCheck the box is connected to the internet, then try again."
+			_show(session, text, 10)
+		elif notify and added:
+			_popup("Added %d channel logos." % added, 8, "LumaLogos")
+
+	def failed(failure):
+		_logo_busy[0] = False
+		_log("logos failed:", failure.getErrorMessage())
+		if notify == "box":
+			_show(session, "Couldn't download the logos.\n\n%s" % failure.getErrorMessage(), 15, MessageBox.TYPE_ERROR)
+
+	job.addCallbacks(done, failed)
+
+
+def auto_logos(session):
+	get_logos(session, "popup")
+
+
+def logos_summary():
+	folders = [d for d in PICON_DIRS if os.path.isdir(d)]
+	if _logo_busy[0]:
+		return "downloading"
+	if not folders:
+		return "none yet"
+	jobs = logo_jobs(visible_channels())
+	return "%d channels" % sum(1 for filename, name in jobs if _has_logo(folders, filename))
+
+
 # ---------------------------------------------------------------- fit to screen (TV overscan)
 
 def can_fit():
@@ -948,6 +1132,40 @@ def fit_to_screen(session):
 			"Luma TV's own screens already stay clear of the edges.", MessageBox.TYPE_INFO)
 
 
+def _same_file(a, b):
+	try:
+		with open(a, "rb") as fa:
+			with open(b, "rb") as fb:
+				return fa.read() == fb.read()
+	except (IOError, OSError):
+		return False
+
+
+def apply_bootlogo(on):
+	"""Luma TV's start-up picture, or OpenPLi's back. Returns True if Luma TV's is in place."""
+	if not os.path.exists(BOOTLOGO) or not os.path.exists(OUR_BOOTLOGO):
+		return False
+	try:
+		if on:
+			if _same_file(BOOTLOGO, OUR_BOOTLOGO):
+				return True
+			if not os.path.exists(BOOTLOGO_BACKUP):
+				with open(BOOTLOGO, "rb") as f:
+					_write_bytes(BOOTLOGO_BACKUP, f.read())
+			with open(OUR_BOOTLOGO, "rb") as f:
+				_write_bytes(BOOTLOGO, f.read())
+			_log("start-up picture: Luma TV")
+			return True
+		if os.path.exists(BOOTLOGO_BACKUP):
+			with open(BOOTLOGO_BACKUP, "rb") as f:
+				_write_bytes(BOOTLOGO, f.read())
+			os.remove(BOOTLOGO_BACKUP)
+			_log("start-up picture: OpenPLi")
+	except (IOError, OSError) as e:
+		_log("start-up picture:", e)
+	return False
+
+
 # ---------------------------------------------------------------- screens
 
 _icons = {}
@@ -1054,36 +1272,50 @@ def _play(nav, ref):
 
 
 class ChannelCheck(Screen):
-	"""Tunes every channel once and records free / locked / dead and the sound language.
+	"""Tunes each channel once and records free / locked / dead and the sound language.
 
 	The screen covers the picture and the sound is off while it runs. EXIT stops; what has
-	been checked so far is kept.
+	been checked is kept, and the next check carries on from there.
 	"""
 	skin = """
 	<screen name="LumaCheck" position="fill" flags="wfNoBorder" backgroundColor="#000A0F1C">
-		<widget source="title" render="Label" position="260,380" size="1400,70" font="Regular;48" halign="center" valign="center" transparent="1"/>
-		<widget source="channel" render="Label" position="260,466" size="1400,50" font="Regular;34" halign="center" valign="center" transparent="1"/>
-		<widget source="progress" render="Progress" position="460,560" size="1000,10" borderWidth="1" transparent="1"/>
-		<widget source="status" render="Label" position="260,600" size="1400,50" font="Regular;32" halign="center" valign="center" transparent="1"/>
-		<widget source="hint" render="Label" position="260,900" size="1400,44" font="Regular;28" halign="center" valign="center" transparent="1"/>
+		<widget source="title" render="Label" position="260,226" size="1400,70" font="Regular;52" halign="center" valign="center" foregroundColor="#00F2F5FA" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="percent" render="Label" position="260,310" size="1400,160" font="Regular;130" halign="center" valign="center" foregroundColor="#00F2F5FA" backgroundColor="#000A0F1C" transparent="1"/>
+		<eLabel position="360,496" size="1200,24" backgroundColor="#0026324E"/>
+		<widget source="progress" render="Progress" position="360,496" size="1200,24" foregroundColor="#003D7BFF" backgroundColor="#0026324E" borderWidth="0" zPosition="1"/>
+		<widget source="channel" render="Label" position="260,552" size="1400,56" font="Regular;40" halign="center" valign="center" foregroundColor="#00F2F5FA" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="status" render="Label" position="260,616" size="1400,50" font="Regular;34" halign="center" valign="center" foregroundColor="#008DB8FF" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="free" render="Label" position="360,690" size="400,50" font="Regular;34" halign="center" valign="center" foregroundColor="#0022C55E" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="paid" render="Label" position="760,690" size="400,50" font="Regular;34" halign="center" valign="center" foregroundColor="#00F59E0B" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="dead" render="Label" position="1160,690" size="400,50" font="Regular;34" halign="center" valign="center" foregroundColor="#00EF4444" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="hint" render="Label" position="260,880" size="1400,96" font="Regular;28" halign="center" valign="center" foregroundColor="#00A3AEC2" backgroundColor="#000A0F1C" transparent="1"/>
 	</screen>"""
 	NEW_TP_WAIT = 9.0  # seconds to wait for a channel on a new transponder (enigma2 gives up on PAT/PMT after 4 s each)
 	SAME_TP_WAIT = 6.0
+	SAVE_EVERY = 20  # channels between saves, so a power cut loses little
 
-	def __init__(self, session, services):
+	def __init__(self, session, services, total=None, counts=None):
 		Screen.__init__(self, session)
 		self.skinName = ["LumaCheck"]
 		self.services = services
-		self["title"] = StaticText("Checking which channels work")
-		self["channel"] = StaticText("")
+		self.total = max(1, total or len(services))
+		self.before = self.total - len(services)  # checked in an earlier run
+		self.counts = {"free": 0, "locked": 0, "dead": 0, "other": 0}
+		self.counts.update(counts or {})
+		self["title"] = StaticText("Checking your channels")
+		self["percent"] = StaticText("")
+		self["progress"] = Progress(value=self.before, range=self.total)
+		self["channel"] = StaticText("Getting ready...")
 		self["status"] = StaticText("")
-		self["hint"] = StaticText("EXIT  stop (the channels checked so far are kept)")
-		self["progress"] = Progress(value=0, range=max(1, len(services)))
+		self["free"] = StaticText("")
+		self["paid"] = StaticText("")
+		self["dead"] = StaticText("")
+		self["hint"] = StaticText("The sound is off while the box checks.\nEXIT stops. Nothing is lost: the next check carries on from here.")
 		self["actions"] = ActionMap(["OkCancelActions"], {"cancel": self.ask_stop, "ok": lambda: None}, -1)
 		self.results = load_checks()
-		self.counts = {"free": 0, "locked": 0, "dead": 0, "other": 0}
 		self.index = 0
 		self.started = time.time()
+		self.touched = time.time()
 		self.ended = False
 		self.asking = False
 		self.pending = None
@@ -1108,42 +1340,66 @@ class ChannelCheck(Screen):
 			if not self.volume.isMuted():
 				self.volume.volumeMute()
 				self.muted = True
-		except Exception:
-			pass
+		except Exception as e:
+			_log("couldn't turn the sound off:", e)
+		_log("channel check: %d to check, %d done before, %d in all" % (len(services), self.before, self.total))
+		self.show_progress(None)
 		reactor.callLater(1.0, self.next)
+		reactor.callLater(5.0, self.watchdog)
 
 	# progress -------------------------------------------------------------
 	def show_progress(self, name):
-		done, total = self.index, len(self.services)
+		done = self.before + self.index
 		self["progress"].value = done
-		self["channel"].text = _n(name)
-		if done >= 5:
-			left = int((time.time() - self.started) / done * (total - done) / 60 + 1)
-			eta = "about %d min left" % left
+		self["percent"].text = "%d%%" % int(100.0 * done / self.total)
+		if name is not None:
+			self["channel"].text = _n(u"Now checking:  " + _u(name))
+		left = len(self.services) - self.index
+		if self.index >= 5:
+			seconds = (time.time() - self.started) / self.index * left
+			eta = "less than a minute left" if seconds < 60 else "about %d minutes left" % int(seconds / 60 + 1)
+		elif left:
+			eta = "working out the time left"
 		else:
-			eta = "working out how long"
-		self["status"].text = "%d of %d  -  %d free, %d paid, %d not working  -  %s" % (
-			done, total, self.counts["free"], self.counts["locked"], self.counts["dead"], eta)
+			eta = "finishing"
+		self["status"].text = "%d of %d channels   |   %s" % (done, self.total, eta)
+		self["free"].text = "%d free" % self.counts["free"]
+		self["paid"].text = "%d paid" % self.counts["locked"]
+		self["dead"].text = "%d not working" % self.counts["dead"]
 
 	def record(self, sref, name, status, langs=None):
 		old = self.results.get(sref, {}).get("s")
-		if status in DECIDED or status == "skipped" or old not in DECIDED:  # a bad moment doesn't undo an earlier good result
+		if status in DECIDED or old not in DECIDED:  # a bad moment doesn't undo an earlier good result
 			entry = {"s": status, "n": name, "t": int(time.time())}
 			if langs:
 				entry["l"] = langs
 			self.results[sref] = entry
 		self.counts[status if status in self.counts else "other"] += 1
 		self.index += 1
+		if self.index % self.SAVE_EVERY == 0:
+			try:
+				save_checks(self.results)
+			except (IOError, OSError) as e:
+				_log("couldn't save the check so far:", e)
 
 	# tuning ---------------------------------------------------------------
 	def next(self):
 		if self.ended:
 			return
+		self.touched = time.time()
+		try:
+			self.tune_next()
+		except Exception as e:
+			_log("check: skipping a channel after an error:", e)
+			self.index += 1
+			reactor.callLater(0.1, self.next)
+
+	def tune_next(self):
 		if Screens.Standby.inStandby:
 			self.end(None)
 			return
 		if self.index >= len(self.services):
-			self.end(self.summary())
+			self.end(self.summary(True), complete=True)
 			return
 		sref, name, tp, self.pmt_cached = self.services[self.index]
 		self.show_progress(name)
@@ -1155,7 +1411,7 @@ class ChannelCheck(Screen):
 		self.zapped = time.time()
 		self.deadline = self.zapped + (self.SAME_TP_WAIT if tp == self.last_tp else self.NEW_TP_WAIT)
 		self.last_tp = tp
-		reactor.callLater(0.3, self.poll)
+		reactor.callLater(0.15, self.poll)
 
 	def probe(self):
 		"""(status, languages), or (None, None) while still waiting."""
@@ -1189,15 +1445,19 @@ class ChannelCheck(Screen):
 	def poll(self):
 		if self.ended:
 			return
+		self.touched = time.time()
+		if self.index >= len(self.services):
+			reactor.callLater(0, self.next)
+			return
 		sref, name, tp, cached = self.services[self.index]
 		try:
 			status, langs = self.probe()
 		except Exception as e:
-			print("[LumaTV] check failed for", name, e)
+			_log("check failed for", name, e)
 			status, langs = "unknown", None
 		if status is None:
 			if time.time() < self.deadline:
-				reactor.callLater(0.25, self.poll)
+				reactor.callLater(0.15, self.poll)
 				return
 			status = "timeout"
 		if status == "nosignal":
@@ -1210,26 +1470,43 @@ class ChannelCheck(Screen):
 		self.record(sref, name, status, langs)
 		reactor.callLater(0.05, self.next)
 
+	def watchdog(self):
+		"""If the check ever stalls, nudge it on to the next channel."""
+		if self.ended:
+			return
+		if time.time() - self.touched > 25 and not self.asking:
+			_log("check stalled at channel", self.index, "- carrying on")
+			self.touched = time.time()
+			self.index = min(self.index + 1, len(self.services))
+			reactor.callLater(0, self.next)
+		reactor.callLater(5.0, self.watchdog)
+
 	# stopping -------------------------------------------------------------
 	def ask_stop(self):
 		if self.asking or self.ended:
 			return
 		self.asking = True
 		self.session.openWithCallback(self.stop_answered, MessageBox,
-			"Stop checking?\n\nThe channels checked so far are kept.", MessageBox.TYPE_YESNO)
+			"Stop checking for now?\n\nWhat has been checked is kept. Next time, the check carries on from here.", MessageBox.TYPE_YESNO)
 
 	def stop_answered(self, yes):
 		self.asking = False
 		if self.pending is not None:
-			text, save = self.pending
+			args = self.pending
 			self.pending = None
-			self.end(text, save)
+			self.end(*args)
 		elif yes:
-			self.end(self.summary())
+			self.end(self.summary(False))
 
-	def summary(self):
+	def summary(self, complete):
+		done = self.before + self.index
 		free = sum(1 for r in self.results.values() if r.get("s") == "free")
-		return "Channel check done.\n\n%d channels play for free and are sorted into countries.\nPaid channels and channels that don't work are hidden." % free
+		if complete:
+			text = "All %d channels checked.\n\n%d play for free and are sorted into countries. Paid channels and channels that don't work are hidden." % (self.total, free)
+			if config.plugins.lumatv.logos_auto.value:
+				text += "\n\nChannel logos are being added now. You can carry on watching."
+			return text
+		return "Stopped after %d of %d channels.\n\n%d play for free so far. The next check carries on from here." % (done, self.total, free)
 
 	def restore(self):
 		if self.hide_errors is not None:
@@ -1239,24 +1516,29 @@ class ChannelCheck(Screen):
 		if self.previous:
 			_play(self.session.nav, self.previous)
 
-	def end(self, text, save=True):
+	def end(self, text, save=True, complete=False):
 		if self.ended:
 			return
 		if self.asking:  # the "Stop checking?" question is open: finish once it's answered
-			self.pending = (text, save)
+			self.pending = (text, save, complete)
 			return
 		if self.session.current_dialog is not self:  # something else popped up on top: wait for it
-			reactor.callLater(1.0, self.end, text, save)
+			reactor.callLater(1.0, self.end, text, save, complete)
 			return
 		self.ended = True
+		_log("channel check ended: %d of %d done, complete=%s" % (self.before + self.index, self.total, complete))
 		self.restore()
 		if save:
 			save_checks(self.results)
+			config.plugins.lumatv.check_state.value = "done" if complete else "stopped"
+			_save(config.plugins.lumatv.check_state)
 			try:
 				apply_hiding(config.plugins.lumatv.hide_locked.value)
 				ensure_bouquets(force=True)
 			except Exception as e:
-				print("[LumaTV] lists after check:", e)
+				_log("lists after check:", e)
+			if config.plugins.lumatv.logos_auto.value:
+				reactor.callLater(3, auto_logos, self.session)
 		self.close(text)
 
 
@@ -1272,6 +1554,21 @@ def check_candidates():
 	return [(sref, name, tp, pmt_cached) for tp, sid, sref, name, pmt_cached in result]
 
 
+def check_progress():
+	"""(every channel, the ones not checked yet, counts of earlier results)"""
+	everything = check_candidates()
+	results = load_checks()
+	left = []
+	counts = {"free": 0, "locked": 0, "dead": 0}
+	for item in everything:
+		status = results.get(item[0], {}).get("s")
+		if status in DECIDED:
+			counts[status] += 1
+		else:
+			left.append(item)
+	return everything, left, counts
+
+
 def _mark_adult():
 	results = load_checks()
 	changed = False
@@ -1283,6 +1580,17 @@ def _mark_adult():
 		save_checks(results)
 
 
+def _minutes(count):
+	"""Rough time for checking count channels, as text."""
+	minutes = max(1, int(count * 1.2 / 60 + 0.5))
+	return "a minute" if minutes == 1 else "%d minutes" % minutes
+
+
+def run_check(session, services, total, counts):
+	_mark_adult()
+	session.openWithCallback(lambda text=None: text and _show(session, text, 30), ChannelCheck, services, total, counts)
+
+
 def start_check(session):
 	try:
 		if session.nav.getRecordings():
@@ -1290,20 +1598,36 @@ def start_check(session):
 			return
 	except Exception:
 		pass
-	services = check_candidates()
-	if not services:
+	everything, left, counts = check_progress()
+	if not everything:
 		_show(session, "There are no channels yet. Run a channel search first.", 10)
 		return
-	minutes = max(1, int(len(services) * 1.6 / 60 + 0.5))
+	done = len(everything) - len(left)
+	if not done:
+		session.openWithCallback(lambda yes: yes and run_check(session, everything, len(everything), None), MessageBox,
+			"Check which of your %d channels work?\n\nIt takes about %s. The screen goes dark and the sound is off while the box tries each channel. You can stop at any time with EXIT and carry on later.\n\nAfterwards only channels that play are in your lists." % (len(everything), _minutes(len(everything))),
+			MessageBox.TYPE_YESNO)
+	elif left and config.plugins.lumatv.check_state.value != "done":
+		session.openWithCallback(lambda yes: yes and run_check(session, left, len(everything), counts), MessageBox,
+			"Carry on checking your channels?\n\n%d of %d are done, %d to go (about %s)." % (done, len(everything), len(left), _minutes(len(left))),
+			MessageBox.TYPE_YESNO)
+	else:
+		choices = [("Check every channel again (about %s)" % _minutes(len(everything)), "all")]
+		if left:
+			choices.insert(0, ("Check the %d channels without a result (about %s)" % (len(left), _minutes(len(left))), "left"))
 
-	def answered(yes):
-		if yes:
-			_mark_adult()
-			session.openWithCallback(lambda text=None: text and _show(session, text, 30), ChannelCheck, services)
+		def chosen(choice):
+			if choice and choice[1] == "left":
+				run_check(session, left, len(everything), counts)
+			elif choice:
+				run_check(session, everything, len(everything), None)
 
-	session.openWithCallback(answered, MessageBox,
-		"Check which of your %d channels work?\n\nIt takes about %d minutes. The screen goes dark and the sound is off while the box tries each channel. You can stop at any time with EXIT.\n\nAfterwards only channels that play are in your lists." % (len(services), minutes),
-		MessageBox.TYPE_YESNO)
+		session.openWithCallback(chosen, ChoiceBox, title="Your channels were checked on %s." % _check_day(), list=choices)
+
+
+def _check_day():
+	stamps = [r.get("t", 0) for r in load_checks().values() if r.get("s") in DECIDED]
+	return time.strftime("%d %b", time.localtime(max(stamps))) if stamps else "?"
 
 
 def _infobar():
@@ -1521,11 +1845,13 @@ def open_settings(session, parent=None):
 
 
 def _checked_summary():
-	results = load_checks()
-	if not any(r.get("s") in DECIDED for r in results.values()):
+	everything, left, counts = check_progress()
+	done = len(everything) - len(left)
+	if not done:
 		return "not done yet"
-	when = max(r.get("t", 0) for r in results.values())
-	return "%d free, %s" % (sum(1 for r in results.values() if r.get("s") == "free"), time.strftime("%d %b", time.localtime(when)))
+	if config.plugins.lumatv.check_state.value == "done" or not left:
+		return "%d free, %s" % (counts["free"], _check_day())
+	return "%d of %d done" % (done, len(everything))
 
 
 def toggle_paid(session):
@@ -1552,8 +1878,10 @@ def open_channel_settings(session, parent):
 			("Check which channels work", _checked_summary(), "refresh", "check"),
 			("Hide paid channels", _on_off(lc.hide_locked.value), "lock", "hide"),
 			("Countries and categories", "", "globe", "countries"),
-			("Copy channel logos from another box", "", "tv", "picons"),
-			("Show logos in channel list", _on_off(getattr(getattr(config.usage, "service_icon_enable", None), "value", False)), "star", "logos"),
+			("Download channel logos", logos_summary(), "tv", "logos"),
+			("Copy logos from another box", "", "tv", "picons"),
+			("Show logos in channel list", _on_off(getattr(getattr(config.usage, "service_icon_enable", None), "value", False)), "star", "showlogos"),
+			("Get new logos automatically", _on_off(lc.logos_auto.value), "bell", "autologos"),
 			("Rebuild country lists", "", "refresh", "rebuild"),
 		]
 
@@ -1568,14 +1896,21 @@ def open_channel_settings(session, parent):
 			screen.refresh()
 		elif key == "countries":
 			open_countries(session, parent=screen)
+		elif key == "logos":
+			get_logos(session, "box")
+			screen.refresh()
 		elif key == "picons":
 			start_picon_copy(session)
-		elif key == "logos":
+		elif key == "showlogos":
 			try:
 				config.usage.service_icon_enable.value = not config.usage.service_icon_enable.value
 				_save(config.usage.service_icon_enable)
 			except AttributeError:
 				pass
+			screen.refresh()
+		elif key == "autologos":
+			lc.logos_auto.value = not lc.logos_auto.value
+			_save(lc.logos_auto)
 			screen.refresh()
 		elif key == "rebuild":
 			try:
@@ -1594,6 +1929,7 @@ def open_look_settings(session, parent):
 	def build():
 		return [
 			("Fit to screen", "", "buttons", "fit"),
+			("Luma TV start-up picture", _on_off(lc.bootlogo.value) if os.path.exists(BOOTLOGO) else "not on this box", "luma", "bootlogo"),
 			("Home menu on MENU button", _on_off(lc.home_menu.value), "home", "home"),
 			("Colour buttons in channel list", _on_off(lc.channel_buttons.value), "buttons", "buttons"),
 		]
@@ -1601,6 +1937,15 @@ def open_look_settings(session, parent):
 	def select(screen, key):
 		if key == "fit":
 			fit_to_screen(session)
+		elif key == "bootlogo":
+			if not os.path.exists(BOOTLOGO):
+				_show(session, "This box doesn't use a start-up picture file, so it can't be changed.", 8)
+				return
+			lc.bootlogo.value = not lc.bootlogo.value
+			_save(lc.bootlogo)
+			apply_bootlogo(lc.bootlogo.value)
+			screen.refresh()
+			_show(session, "You'll see the %s picture the next time the box starts." % ("Luma TV" if lc.bootlogo.value else "OpenPLi"), 5)
 		else:
 			setting = lc.channel_buttons if key == "buttons" else lc.home_menu
 			setting.value = not setting.value
@@ -1692,10 +2037,10 @@ class Updater(object):
 			if not silent:
 				self.session.open(MessageBox, "%s is up to date (version %s)." % (NAME, local), MessageBox.TYPE_INFO, timeout=8)
 			else:
-				_ask_first_check(self.session)
+				_ask_check(self.session)
 			return
 		if silent and remote == config.plugins.lumatv.skipped.value:
-			_ask_first_check(self.session)
+			_ask_check(self.session)
 			return
 		notes = manifest.get("notes", "")
 		text = "%s %s is available. You have %s.%s\n\nUpdate now?" % (NAME, remote, local, ("\n\n" + notes) if notes else "")
@@ -1720,7 +2065,7 @@ class Updater(object):
 		if not silent:
 			self.session.open(MessageBox, "Couldn't reach GitHub.\n\n%s" % failure.getErrorMessage(), MessageBox.TYPE_ERROR, timeout=15)
 		else:
-			_ask_first_check(self.session)
+			_ask_check(self.session)
 
 	def update_failed(self, failure):
 		print("[LumaTV] update failed:", failure.getErrorMessage())
@@ -1774,15 +2119,27 @@ def _get_updater(session):
 	return _updater
 
 
-def _ask_first_check(session):
-	"""Once, after installing: offer the channel check if it has never run."""
-	if config.plugins.lumatv.check_asked.value or any(r.get("s") in DECIDED for r in load_checks().values()):
+def _ask_check(session):
+	"""After start-up: offer the channel check until it has been done once (at most once a day)."""
+	lc = config.plugins.lumatv
+	if Screens.Standby.inStandby or lc.check_state.value == "done":
 		return
-	if Screens.Standby.inStandby:
+	today = time.strftime("%Y-%m-%d")
+	if lc.check_asked_day.value == today:
 		return
-	config.plugins.lumatv.check_asked.value = True
-	_save(config.plugins.lumatv.check_asked)
+	everything, left, counts = check_progress()
+	if not everything:
+		return
+	if len(left) * 20 < len(everything):  # nearly everything has a result: the rest had no signal
+		lc.check_state.value = "done"
+		_save(lc.check_state)
+		return
+	lc.check_asked_day.value = today
+	_save(lc.check_asked_day)
 	start_check(session)
+
+
+_ask_first_check = _ask_check  # older name
 
 
 # ---------------------------------------------------------------- channel list buttons and home menu
@@ -1881,11 +2238,25 @@ def _boot_check():
 	if config.plugins.lumatv.check_on_start.value:
 		_updater.check(silent=True)
 	else:
-		_ask_first_check(_updater.session)
+		_ask_check(_updater.session)
+	reactor.callLater(90, _boot_logos)
+
+
+def _boot_logos():
+	"""Once a week, fetch logos for any new channels (only after the channel check has been done)."""
+	lc = config.plugins.lumatv
+	if _updater is None or not lc.logos_auto.value or lc.check_state.value != "done":
+		return
+	try:
+		last = time.mktime(time.strptime(lc.logos_last.value, "%Y-%m-%d")) if lc.logos_last.value else 0
+	except ValueError:
+		last = 0
+	if time.time() - last > 7 * 86400:
+		get_logos(_updater.session, "popup")
 
 
 def _boot_channels():
-	for name, task in (("lock icons", show_lock_icons), ("country lists", ensure_bouquets)):
+	for name, task in (("lock icons", show_lock_icons), ("country lists", ensure_bouquets), ("start-up picture", lambda: apply_bootlogo(config.plugins.lumatv.bootlogo.value))):
 		try:
 			task()
 		except Exception as e:

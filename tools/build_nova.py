@@ -752,6 +752,15 @@ def make_sky_graphics():
         d.line([(38 * s, 13 * s), (28 * s, 27 * s)], fill=255, width=int(3 * s))
     save(layer((w, h), TXT, mask_from((w, h), speaker_on)), "menu/vol_icon.png")
     save(layer((w, h), AMBER, mask_from((w, h), speaker_off)), "menu/mute_icon.png")
+    # Luma TV 1.3.1: channel check progress bar (thick track + fill)
+    w, h = 1200, 24
+    rounded = mask_from((w, h), lambda d, s: d.rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=12 * s, fill=255))
+    track = Image.new("RGBA", (w, h), LINE + (0,))
+    track.putalpha(rounded)
+    save(track, "menu/check_track.png")
+    bar = hgrad((w, h), ACC, ACC2).convert("RGBA")
+    bar.putalpha(rounded)
+    save(bar, "menu/check_fill.png")
 
 
 def replace_screen(text, name, block):

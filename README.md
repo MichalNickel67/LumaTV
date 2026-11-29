@@ -4,7 +4,7 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Install
 - **From GitHub (box on the network):** in OpenWebif, or with `opkg install`, install
-  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.3.0_all.ipk`
+  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.3.1_all.ipk`
 - **From a USB stick:** copy the `.ipk` file from `releases/` onto the stick as it is (don't unzip it), plug it in, then
   **Menu > Setup > Luma TV > Update from USB stick** (or `opkg install /media/usb/<file>.ipk` the first time).
 - Switch it on: **Menu > Setup > System > GUI Settings > GUI Skin > LumaTV**.
@@ -18,15 +18,24 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - **Check which channels work** (Luma TV settings > Channels, and offered once after installing): the box tunes every
   channel once with the screen dark and the sound off, and records whether it plays free, is locked (paid) or doesn't
   work ("service not found"), plus the language of its sound. Results are kept in `/etc/enigma2/lumatv_check.json`.
-  It takes about 1.5 seconds a channel; EXIT stops it and keeps what's been checked.
+  It shows the percentage, the channel being checked and the time left, takes about a second a channel,
+  saves as it goes, and EXIT stops it: the next check carries on from where it stopped. Until it has been
+  done once, the box offers it after start-up (at most once a day).
 - **Countries and categories** are built from the free channels with the rules in `plugin/countries.json`:
   hand-checked overrides, then a language or country word in the name, then known channel names, then the sound
   language, then the broadcaster. Small language groups go into Other countries, split by language. They're written as
   normal channel lists, so P+/P- zapping works inside a country or category.
 - **Hide paid channels** (on by default): paid channels disappear from the All, Satellites and Provider lists.
   Channels that don't work are always hidden. With it off, paid channels show a padlock.
-- **Copy channel logos from another box**: finds other OpenPLi boxes on the network and copies the logos for this box's channels.
+- **Channel logos** don't come from the satellite. After the channel check, the box downloads logos for the channels in its
+  lists from the [picons project](https://github.com/picons/picons) (`plugin/logos_13e.txt` maps each Hot Bird channel to
+  its logo file), then checks for new ones once a week. **Download channel logos** does the same on request, and
+  **Copy logos from another box** copies them from another OpenPLi box on the network instead.
 - `plugin/free_channels.txt` lists channels checked as free by hand; it's only used until the box has run its own check.
+
+## Start-up picture
+- Luma TV replaces OpenPLi's start-up picture (`/usr/share/bootlogo.mvi`) with its own. The original is kept as
+  `bootlogo.mvi.openpli` and put back if **Luma TV settings > Screen and look > Luma TV start-up picture** is switched off.
 
 ## Screen
 - Everything Luma TV draws stays about 5% in from the edges, so TVs that zoom in (overscan) don't cut off the banner, buttons or volume.

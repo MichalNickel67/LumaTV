@@ -152,14 +152,18 @@
 	</screen>
 
 	<screen name="LumaCheck" position="fill" flags="wfNoBorder" backgroundColor="#000A0F1C">
-		<!-- Luma TV 1.3.0: channel check, covers the picture while the box flicks through channels -->
+		<!-- Luma TV 1.3.1: channel check - big percentage, thick progress bar, the channel being checked and the time left -->
 		<eLabel text="LUMA TV" position="110,56" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="left" valign="center"/>
-		<widget source="title" render="Label" position="260,380" size="1400,70" font="Medium;48" foregroundColor="foreground" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
-		<widget source="channel" render="Label" position="260,466" size="1400,50" font="Regular;34" foregroundColor="grey" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
-		<eLabel position="460,560" size="1000,8" backgroundColor="un33333a"/>
-		<widget source="progress" render="Progress" position="460,560" size="1000,8" pixmap="infobar/pbar_slim.png" transparent="1" borderWidth="0" zPosition="1"/>
-		<widget source="status" render="Label" position="260,600" size="1400,50" font="Regular;32" foregroundColor="accentsoft" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
-		<widget source="hint" render="Label" position="260,900" size="1400,44" font="Regular;28" foregroundColor="grey" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="title" render="Label" position="260,226" size="1400,70" font="Medium;52" foregroundColor="foreground" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="percent" render="Label" position="260,310" size="1400,160" font="Bold;130" foregroundColor="foreground" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<ePixmap pixmap="menu/check_track.png" position="360,496" size="1200,24" alphatest="blend"/>
+		<widget source="progress" render="Progress" position="360,496" size="1200,24" pixmap="menu/check_fill.png" transparent="1" borderWidth="0" zPosition="1"/>
+		<widget source="channel" render="Label" position="260,552" size="1400,56" font="Regular;40" foregroundColor="foreground" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="status" render="Label" position="260,616" size="1400,50" font="Regular;34" foregroundColor="accentsoft" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="free" render="Label" position="360,690" size="400,50" font="Medium;34" foregroundColor="green" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="paid" render="Label" position="760,690" size="400,50" font="Medium;34" foregroundColor="orange" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="dead" render="Label" position="1160,690" size="400,50" font="Medium;34" foregroundColor="red" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="hint" render="Label" position="260,880" size="1400,96" font="Regular;28" foregroundColor="grey" backgroundColor="#000A0F1C" transparent="1" halign="center" valign="center"/>
 	</screen>
 
 	<screen name="ChannelSelectionTemplate" title="Channel Selection" position="fill" flags="wfNoBorder">

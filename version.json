@@ -1,15 +1,27 @@
 {
   "name": "Luma TV",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "date": "2026-11-29",
-  "notes": "New: Check which channels work (finds every free channel and hides 'service not found' ones). Free channels sorted into countries by language, with flags. Copy channel logos from your other box. Fit to screen for TVs that cut off the edges. The volume bar, clock and buttons now stay clear of the edges.",
-  "package": "releases/lumatv_1.3.0_all.ipk",
+  "notes": "Channel check: big progress screen with percentage, the channel being checked and time left. It now carries on from where it stopped. Channel logos download automatically after the check. Luma TV start-up picture.",
+  "package": "releases/lumatv_1.3.1_all.ipk",
   "files": [
     {
       "src": "skin/skin.xml",
       "dest": "skin.xml",
       "base": "skin",
-      "sha256": "e8d0d528335715f35a66b2fff713c23e0b6e30d098f8ae07d729464c1587e426"
+      "sha256": "5294344ee937921059067612f71eef48857ba5b918beebff0fcb9c6cadc65087"
+    },
+    {
+      "src": "skin/menu/check_fill.png",
+      "dest": "menu/check_fill.png",
+      "base": "skin",
+      "sha256": "bb9675ca391a0f80cac5e1e918df4ebb84bbe3d1f0f04a6675b45f1d16a86dcc"
+    },
+    {
+      "src": "skin/menu/check_track.png",
+      "dest": "menu/check_track.png",
+      "base": "skin",
+      "sha256": "124324fe1871a17f107ff4df101a095f4def97a5c7e010d62dbb645a972f6c35"
     },
     {
       "src": "skin/menu/mute_icon.png",
@@ -60,6 +72,12 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "src": "plugin/bootlogo.mvi",
+      "dest": "bootlogo.mvi",
+      "base": "plugin",
+      "sha256": "bd560ea11d93c2f0ffe978a79f9bec668a4654ef6a79a0094b1a445ee1798d25"
+    },
+    {
       "src": "plugin/countries.json",
       "dest": "countries.json",
       "base": "plugin",
@@ -72,10 +90,16 @@
       "sha256": "0f4b9890cc80f6e4aabc8fa712a6443f2c7c877301b6b2ec396cbc9a27e66b86"
     },
     {
+      "src": "plugin/logos_13e.txt",
+      "dest": "logos_13e.txt",
+      "base": "plugin",
+      "sha256": "bcabd6926526692e7c1e1d8678f3f0826649bded4d6c081a236e5c324a598e00"
+    },
+    {
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "0fb32e278208bafc5c6564f9007b835ca2c644fe62c4e65c0367b915d39e67c2"
+      "sha256": "a718cd4117e7998843dbbd9819aa1821de97789ad724d11fa016d49ee30293bd"
     },
     {
       "src": "plugin/icons/all.png",
