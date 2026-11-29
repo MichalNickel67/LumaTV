@@ -723,6 +723,35 @@ def make_sky_graphics():
     pill = hgrad((w, h), ACC_D, ACC).convert("RGBA")
     pill.putalpha(m)
     save(pill, "menu/sel_item_wide.png")
+    # Luma TV 1.3.0: volume and mute pills, drawn inside the TV's safe area by the overlay skin
+    def pill(w, h, alpha):
+        m = mask_from((w, h), lambda d, s: d.rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=(h // 2) * s, fill=255))
+        im = Image.new("RGBA", (w, h), BG1 + (0,))
+        im.putalpha(m.point(lambda v: v * alpha // 255))
+        return im
+    save(pill(560, 76, 230), "menu/vol_panel.png")
+    save(pill(76, 76, 230), "menu/mute_panel.png")
+    w, h = 380, 10
+    track = Image.new("RGBA", (w, h), LINE2 + (0,))
+    track.putalpha(mask_from((w, h), lambda d, s: d.rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=5 * s, fill=255)))
+    save(track, "menu/vol_track.png")
+    fill = hgrad((w, h), ACC, ACC2).convert("RGBA")
+    fill.putalpha(mask_from((w, h), lambda d, s: d.rounded_rectangle([0, 0, w * s - 1, h * s - 1], radius=5 * s, fill=255)))
+    save(fill, "menu/vol_fill.png")
+    w, h = 40, 40
+    def speaker_shape(d, s):
+        d.rectangle([4 * s, 14 * s, 13 * s, 26 * s], fill=255)
+        d.polygon([(13 * s, 14 * s), (24 * s, 5 * s), (24 * s, 35 * s), (13 * s, 26 * s)], fill=255)
+    def speaker_on(d, s):
+        speaker_shape(d, s)
+        d.arc([20 * s, 10 * s, 34 * s, 30 * s], -50, 50, fill=255, width=int(2.6 * s))
+        d.arc([22 * s, 4 * s, 40 * s, 36 * s], -50, 50, fill=255, width=int(2.6 * s))
+    def speaker_off(d, s):
+        speaker_shape(d, s)
+        d.line([(28 * s, 13 * s), (38 * s, 27 * s)], fill=255, width=int(3 * s))
+        d.line([(38 * s, 13 * s), (28 * s, 27 * s)], fill=255, width=int(3 * s))
+    save(layer((w, h), TXT, mask_from((w, h), speaker_on)), "menu/vol_icon.png")
+    save(layer((w, h), AMBER, mask_from((w, h), speaker_off)), "menu/mute_icon.png")
 
 
 def replace_screen(text, name, block):

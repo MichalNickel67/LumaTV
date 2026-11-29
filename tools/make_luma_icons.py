@@ -206,4 +206,94 @@ def gb(d, w, h):
 
 flag("pl", pl)
 flag("gb", gb)
+
+def it(d, w, h):
+    for i, c in enumerate(((0, 146, 70, 255), (255, 255, 255, 255), (206, 43, 55, 255))):
+        d.rectangle([i * w // 3, 0, (i + 1) * w // 3, h], fill=c)
+
+def fr(d, w, h):
+    for i, c in enumerate(((0, 35, 149, 255), (255, 255, 255, 255), (237, 41, 57, 255))):
+        d.rectangle([i * w // 3, 0, (i + 1) * w // 3, h], fill=c)
+
+def de(d, w, h):
+    for i, c in enumerate(((0, 0, 0, 255), (221, 0, 0, 255), (255, 206, 0, 255))):
+        d.rectangle([0, i * h // 3, w, (i + 1) * h // 3], fill=c)
+
+def es(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(170, 21, 27, 255))
+    d.rectangle([0, h // 4, w, 3 * h // 4], fill=(241, 191, 0, 255))
+
+def pt(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(255, 0, 0, 255))
+    d.rectangle([0, 0, 2 * w // 5, h], fill=(0, 102, 0, 255))
+    r = h // 5
+    d.ellipse([2 * w // 5 - r, h // 2 - r, 2 * w // 5 + r, h // 2 + r], fill=(255, 204, 0, 255))
+
+def cn(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(238, 28, 37, 255))
+    cx, cy, r = w // 6, h // 4, h // 6
+    pts = [(cx + (r if k % 2 == 0 else r * 0.4) * math.cos(-math.pi / 2 + k * math.pi / 5),
+            cy + (r if k % 2 == 0 else r * 0.4) * math.sin(-math.pi / 2 + k * math.pi / 5)) for k in range(10)]
+    d.polygon(pts, fill=(255, 255, 0, 255))
+
+def ir(d, w, h):
+    for i, c in enumerate(((35, 159, 64, 255), (255, 255, 255, 255), (218, 0, 0, 255))):
+        d.rectangle([0, i * h // 3, w, (i + 1) * h // 3], fill=c)
+
+def kurd(d, w, h):
+    for i, c in enumerate(((237, 35, 36, 255), (255, 255, 255, 255), (39, 137, 64, 255))):
+        d.rectangle([0, i * h // 3, w, (i + 1) * h // 3], fill=c)
+    r = h // 5
+    d.ellipse([w // 2 - r, h // 2 - r, w // 2 + r, h // 2 + r], fill=(254, 189, 17, 255))
+
+def arab(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(0, 122, 61, 255))
+    r = int(h * 0.3)
+    cx, cy = w // 2 - r // 4, h // 2
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
+    d.ellipse([cx - r + r // 2, cy - r + r // 5, cx + r + r // 2, cy + r - r // 5], fill=(0, 122, 61, 255))
+
+def world(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(29, 41, 68, 255))
+    r = int(h * 0.36)
+    cx, cy = w // 2, h // 2
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(141, 184, 255, 255), width=h // 14)
+    d.ellipse([cx - r // 2, cy - r, cx + r // 2, cy + r], outline=(141, 184, 255, 255), width=h // 18)
+    d.line([cx - r, cy, cx + r, cy], fill=(141, 184, 255, 255), width=h // 18)
+
+for _n, _f in (("it", it), ("fr", fr), ("de", de), ("es", es), ("pt", pt), ("cn", cn), ("ir", ir), ("kurd", kurd), ("arab", arab), ("world", world)):
+    flag(_n, _f)
+
+def ua(d, w, h):
+    d.rectangle([0, 0, w, h // 2], fill=(0, 87, 183, 255))
+    d.rectangle([0, h // 2, w, h], fill=(255, 215, 0, 255))
+
+def ro(d, w, h):
+    for i, c in enumerate(((0, 43, 127, 255), (252, 209, 22, 255), (206, 17, 38, 255))):
+        d.rectangle([i * w // 3, 0, (i + 1) * w // 3, h], fill=c)
+
+def gr(d, w, h):
+    blue, white = (13, 94, 175, 255), (255, 255, 255, 255)
+    for i in range(9):
+        d.rectangle([0, i * h / 9.0, w, (i + 1) * h / 9.0], fill=blue if i % 2 == 0 else white)
+    c = 5 * h / 9.0
+    d.rectangle([0, 0, c, c], fill=blue)
+    t = h / 9.0
+    d.rectangle([0, 2 * t, c, 3 * t], fill=white)
+    d.rectangle([2 * t, 0, 3 * t, c], fill=white)
+
+def tr(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(227, 10, 23, 255))
+    r = h * 0.25
+    cx, cy = w * 0.36, h / 2.0
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, 255))
+    r2 = r * 0.8
+    d.ellipse([cx - r2 + r * 0.25, cy - r2, cx + r2 + r * 0.25, cy + r2], fill=(227, 10, 23, 255))
+    sx, sr = cx + r * 0.95, h * 0.1
+    pts = [(sx + (sr if k % 2 == 0 else sr * 0.4) * math.cos(math.pi + k * math.pi / 5),
+            cy + (sr if k % 2 == 0 else sr * 0.4) * math.sin(math.pi + k * math.pi / 5)) for k in range(10)]
+    d.polygon(pts, fill=(255, 255, 255, 255))
+
+for _n, _f in (("ua", ua), ("ro", ro), ("gr", gr), ("tr", tr)):
+    flag(_n, _f)
 print(len(os.listdir(OUT)), "icons in", OUT)

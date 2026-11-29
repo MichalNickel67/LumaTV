@@ -1,15 +1,27 @@
 {
   "name": "Luma TV",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "date": "2026-11-29",
-  "notes": "Countries with flags and categories (Polska, English). A simple Home menu on the MENU button. Channel list buttons: Red Countries, Green All, Yellow show/hide paid, Blue Favourites.",
-  "package": "releases/lumatv_1.2.0_all.ipk",
+  "notes": "New: Check which channels work (finds every free channel and hides 'service not found' ones). Free channels sorted into countries by language, with flags. Copy channel logos from your other box. Fit to screen for TVs that cut off the edges. The volume bar, clock and buttons now stay clear of the edges.",
+  "package": "releases/lumatv_1.3.0_all.ipk",
   "files": [
     {
       "src": "skin/skin.xml",
       "dest": "skin.xml",
       "base": "skin",
-      "sha256": "49c996b3e49ba637759f5c2b74d61dd63d870bc12bf279dd7c9d5f5976012b03"
+      "sha256": "e8d0d528335715f35a66b2fff713c23e0b6e30d098f8ae07d729464c1587e426"
+    },
+    {
+      "src": "skin/menu/mute_icon.png",
+      "dest": "menu/mute_icon.png",
+      "base": "skin",
+      "sha256": "795996e581706941a7b33c85d4e2f9220ab1952f9d37e486140b1e5f00c634d2"
+    },
+    {
+      "src": "skin/menu/mute_panel.png",
+      "dest": "menu/mute_panel.png",
+      "base": "skin",
+      "sha256": "b3e86301b1d87ce88edc78b25a92d49a594bc1eab12017aaee1147f6ec002541"
     },
     {
       "src": "skin/menu/sel_item_wide.png",
@@ -18,22 +30,52 @@
       "sha256": "9ed5fe7775d9b358c0ad030441932ca757c1e483053a23b76c161d3abec6d22b"
     },
     {
-      "src": "plugin/plugin.py",
-      "dest": "plugin.py",
-      "base": "plugin",
-      "sha256": "cea8e8d64e074d6c0ebc0a741909a487ac97fdb232ebf77870c20eb492858552"
+      "src": "skin/menu/vol_fill.png",
+      "dest": "menu/vol_fill.png",
+      "base": "skin",
+      "sha256": "68174eb20a2071075c906d55b130132d640296740288df775a2d80340081ffdc"
     },
     {
-      "src": "plugin/catalog.json",
-      "dest": "catalog.json",
+      "src": "skin/menu/vol_icon.png",
+      "dest": "menu/vol_icon.png",
+      "base": "skin",
+      "sha256": "eb81e35591d59b7e806fbc0cab1082d55f5fdae4dcf694dec3ce1c541ea934ba"
+    },
+    {
+      "src": "skin/menu/vol_panel.png",
+      "dest": "menu/vol_panel.png",
+      "base": "skin",
+      "sha256": "5962b13ff9b6b1b2d79d076005e7df87ce9de88aaf411e4553d6e42737ee5ede"
+    },
+    {
+      "src": "skin/menu/vol_track.png",
+      "dest": "menu/vol_track.png",
+      "base": "skin",
+      "sha256": "85ce4e19aff34251adf0b99310d7b49d9949d0b2285a0d15c071ef66b27c2424"
+    },
+    {
+      "src": "plugin/__init__.py",
+      "dest": "__init__.py",
       "base": "plugin",
-      "sha256": "61f019dec01bc5f17d3254d3ab232e207f7d81c7250ec33ff4e1ff2888f6bf79"
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "src": "plugin/countries.json",
+      "dest": "countries.json",
+      "base": "plugin",
+      "sha256": "a27a0a943ac3e9d84c490b6a18ab431c66159def7b5bc85ff29f8c2afd184f1f"
     },
     {
       "src": "plugin/free_channels.txt",
       "dest": "free_channels.txt",
       "base": "plugin",
       "sha256": "0f4b9890cc80f6e4aabc8fa712a6443f2c7c877301b6b2ec396cbc9a27e66b86"
+    },
+    {
+      "src": "plugin/plugin.py",
+      "dest": "plugin.py",
+      "base": "plugin",
+      "sha256": "0fb32e278208bafc5c6564f9007b835ca2c644fe62c4e65c0367b915d39e67c2"
     },
     {
       "src": "plugin/icons/all.png",
@@ -66,16 +108,100 @@
       "sha256": "6b49742c458364022363f0a8e9c168781e3a5606a3d5f94e16a0affe75f57bf1"
     },
     {
+      "src": "plugin/icons/flag_arab.png",
+      "dest": "icons/flag_arab.png",
+      "base": "plugin",
+      "sha256": "b694881715e6f6c08eeecabfad3cbad11e189a993ec08b08fd0a3609f216ff62"
+    },
+    {
+      "src": "plugin/icons/flag_cn.png",
+      "dest": "icons/flag_cn.png",
+      "base": "plugin",
+      "sha256": "67c2179bf6106095b8a5442108950a355391657f80ceb34b975debbebf2266bb"
+    },
+    {
+      "src": "plugin/icons/flag_de.png",
+      "dest": "icons/flag_de.png",
+      "base": "plugin",
+      "sha256": "67f8be1c24df86acbff68d3ed5135ba60674c6bb2714d914df6ac065abf78648"
+    },
+    {
+      "src": "plugin/icons/flag_es.png",
+      "dest": "icons/flag_es.png",
+      "base": "plugin",
+      "sha256": "33d03e3261f15a44d6619164709be420a548252ebee203d4aa01f07a86e7040c"
+    },
+    {
+      "src": "plugin/icons/flag_fr.png",
+      "dest": "icons/flag_fr.png",
+      "base": "plugin",
+      "sha256": "ff31c2e08c8fb87e260005710247f42531fb359aa2ee44fd68973456a79cf29d"
+    },
+    {
       "src": "plugin/icons/flag_gb.png",
       "dest": "icons/flag_gb.png",
       "base": "plugin",
       "sha256": "605e81d47678fbbbd4ae36c651a6e628345019db5b5e7eccc4dd6d941b9a026b"
     },
     {
+      "src": "plugin/icons/flag_gr.png",
+      "dest": "icons/flag_gr.png",
+      "base": "plugin",
+      "sha256": "361b6a1e43aa58946c46582c34d6885d5f72353af80560942889418da1a1194b"
+    },
+    {
+      "src": "plugin/icons/flag_ir.png",
+      "dest": "icons/flag_ir.png",
+      "base": "plugin",
+      "sha256": "dead8110c7345138d849bc2aa773eab2ef1161026ba4f51b0972dd8b164a9eb5"
+    },
+    {
+      "src": "plugin/icons/flag_it.png",
+      "dest": "icons/flag_it.png",
+      "base": "plugin",
+      "sha256": "3e33b781195e13e90dec84f24187d98bc072d0f69f62beabe26add021510cd35"
+    },
+    {
+      "src": "plugin/icons/flag_kurd.png",
+      "dest": "icons/flag_kurd.png",
+      "base": "plugin",
+      "sha256": "e5f7909c74c590856206dcc4f8ddd7407908c7cdaee59d3b14d517c67f7eaf33"
+    },
+    {
       "src": "plugin/icons/flag_pl.png",
       "dest": "icons/flag_pl.png",
       "base": "plugin",
       "sha256": "f23c9b38c7d7cc3d2653a2d7c487fcdf39f1efcc6412244c6c76aba497576421"
+    },
+    {
+      "src": "plugin/icons/flag_pt.png",
+      "dest": "icons/flag_pt.png",
+      "base": "plugin",
+      "sha256": "dc4cda6a9f29658465bb8ab9a039e856dce76c2947a05501d904b3eac8572329"
+    },
+    {
+      "src": "plugin/icons/flag_ro.png",
+      "dest": "icons/flag_ro.png",
+      "base": "plugin",
+      "sha256": "0509c6a3e4c645031100d3bfe8775da51adf0792d8c0233b4660c4c931996504"
+    },
+    {
+      "src": "plugin/icons/flag_tr.png",
+      "dest": "icons/flag_tr.png",
+      "base": "plugin",
+      "sha256": "426947a547fc84b0086495b0ca0953ea10748c81e8b27acac95d705250c8d540"
+    },
+    {
+      "src": "plugin/icons/flag_ua.png",
+      "dest": "icons/flag_ua.png",
+      "base": "plugin",
+      "sha256": "6d5b4b2c65a080ca5b1dc055309941c35d0ea2396f879229dbfd6c790278d661"
+    },
+    {
+      "src": "plugin/icons/flag_world.png",
+      "dest": "icons/flag_world.png",
+      "base": "plugin",
+      "sha256": "b17a04ad51d438738e7f0b03fa9e76d6bb12cb444880b2b02c10604f0ba29b80"
     },
     {
       "src": "plugin/icons/gear.png",

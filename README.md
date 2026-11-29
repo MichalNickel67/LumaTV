@@ -4,20 +4,34 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Install
 - **From GitHub (box on the network):** in OpenWebif, or with `opkg install`, install
-  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.2.0_all.ipk`
+  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.3.0_all.ipk`
 - **From a USB stick:** copy the `.ipk` file from `releases/` onto the stick as it is (don't unzip it), plug it in, then
   **Menu > Setup > Luma TV > Update from USB stick** (or `opkg install /media/usb/<file>.ipk` the first time).
 - Switch it on: **Menu > Setup > System > GUI Settings > GUI Skin > LumaTV**.
 
 ## Menus
-- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Timers, Luma TV settings, All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
-- **Channel list colour buttons**: Red Countries, Green All, Yellow show/hide paid channels, Blue Favourites.
-- **Luma TV settings** are split into Channels, Updates and About.
+- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Timers, Luma TV settings, Fit to screen, All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
+- **Channel list colour buttons**: Red Countries, Green All + flags, Yellow show/hide paid channels, Blue Favourites.
+- **Luma TV settings** are split into Channels, Screen and look, Updates and About.
 
 ## Channels
-- **Countries and categories** come from `plugin/catalog.json` (each channel checked as free on this dish). They're built as normal channel lists, so P+/P- zapping works inside a category.
-- **Hide locked (paid) channels** (on by default): locked channels disappear from the All, Satellites and Provider lists. Switch it in **Menu > Setup > Luma TV**. With it off, locked channels show a padlock in the list.
-- `plugin/free_channels.txt` lists channels checked as free on this dish, so they're never hidden.
+- **Check which channels work** (Luma TV settings > Channels, and offered once after installing): the box tunes every
+  channel once with the screen dark and the sound off, and records whether it plays free, is locked (paid) or doesn't
+  work ("service not found"), plus the language of its sound. Results are kept in `/etc/enigma2/lumatv_check.json`.
+  It takes about 1.5 seconds a channel; EXIT stops it and keeps what's been checked.
+- **Countries and categories** are built from the free channels with the rules in `plugin/countries.json`:
+  hand-checked overrides, then a language or country word in the name, then known channel names, then the sound
+  language, then the broadcaster. Small language groups go into Other countries, split by language. They're written as
+  normal channel lists, so P+/P- zapping works inside a country or category.
+- **Hide paid channels** (on by default): paid channels disappear from the All, Satellites and Provider lists.
+  Channels that don't work are always hidden. With it off, paid channels show a padlock.
+- **Copy channel logos from another box**: finds other OpenPLi boxes on the network and copies the logos for this box's channels.
+- `plugin/free_channels.txt` lists channels checked as free by hand; it's only used until the box has run its own check.
+
+## Screen
+- Everything Luma TV draws stays about 5% in from the edges, so TVs that zoom in (overscan) don't cut off the banner, buttons or volume.
+- **Fit to screen** (Home menu) shrinks the whole picture until a frame shows on all four edges. The best fix is still the
+  TV's own setting: Picture size / Aspect ratio > Just Scan, Screen Fit, Full Pixel, 1:1 or Original.
 
 ## Updates
 - When the box starts it reads `version.json` from this repo. If there's a newer version it asks
@@ -25,18 +39,21 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - **Menu > Setup > Luma TV**: check GitHub now, update from a USB stick, or turn the start-up check off.
 
 ## Releasing an update
-1. Commit the changed files, for example `skin/skin.xml`.
-2. Bump `version` in `version.json` and list every changed file with its SHA-256:
+1. Build the package: `tools/build_lumatv.py <version>` and put it in `releases/`.
+2. Copy changed skin files into `skin/` and plugin files into `plugin/`.
+3. Run `tools/make_manifest.py <version> "<notes shown on the TV>"`. It lists every file under `skin/` and `plugin/`
+   with its SHA-256 in `version.json`:
    ```json
    {"src": "skin/skin.xml", "dest": "skin.xml", "base": "skin", "sha256": "..."}
    ```
-   `base` is `skin` (`/usr/share/enigma2/LumaTV`) or `plugin` (the updater's own folder).
+   `base` is `skin` (`/usr/share/enigma2/LumaTV`) or `plugin` (the plugin's own folder).
    The box downloads and checks every file before it writes anything, and only writes inside those two folders.
-3. For big changes, build a new package with `tools/build_lumatv.py <version>` and add it to `releases/`.
+4. Commit and push. Boxes ask about the update the next time they start.
 
 ## Layout
 - `skin/skin.xml`: the Luma TV changes. It loads `skin_base.xml` (the full skin, inside the package) first, so anything defined here wins.
-- `plugin/plugin.py`: the updater (Python 2 and 3).
+- `plugin/plugin.py`: Home menu, channel check, countries, logos, fit to screen and the updater (Python 2 and 3).
+- `plugin/countries.json`: how free channels are sorted into countries and categories.
 - `releases/`: full install packages.
 - `tools/`: the scripts that build the package.
 

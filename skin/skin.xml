@@ -11,94 +11,109 @@
 		<resolution bpp="32" xres="1920" yres="1080"/>
 	</output>
 	<include filename="skin_base.xml"/>
+	<!-- Luma TV 1.3.0: everything Luma TV draws stays inside the TV-safe area (about 5% in from each edge), so TVs that zoom in (overscan) don't cut off the clock, buttons or volume. -->
 
 	<screen name="InfoBarTemplate">
-		<!-- Luma TV 1.1.0: channel banner; locked channels say LOCKED, no HbbTV badge -->
-		<widget source="session.CurrentService" render="Picon" position="70,868" size="220,132" alphatest="blend" transparent="1" zPosition="2">
+		<!-- Luma TV 1.3.0: channel banner inside the safe area; locked channels say LOCKED -->
+		<widget source="session.CurrentService" render="Picon" position="100,828" size="220,132" alphatest="blend" transparent="1" zPosition="2">
 			<convert type="ServiceName">Reference</convert>
 		</widget>
-		<widget source="session.CurrentService" render="ChannelNumber" position="340,826" size="90,40" font="Medium;30" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2"/>
-		<widget source="session.CurrentService" render="Label" position="430,826" size="1000,40" font="Medium;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
+		<widget source="session.CurrentService" render="ChannelNumber" position="350,786" size="90,40" font="Medium;30" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2"/>
+		<widget source="session.CurrentService" render="Label" position="440,786" size="1000,40" font="Medium;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
 			<convert type="ServiceName">Name</convert>
 		</widget>
-		<widget source="session.Event_Now" render="Label" position="340,868" size="1200,66" font="Medium;52" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
+		<widget source="session.Event_Now" render="Label" position="350,828" size="1080,66" font="Medium;52" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
 			<convert type="EventName">Name</convert>
 		</widget>
-		<widget source="session.Event_Now" render="Label" position="340,940" size="100,40" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
+		<widget source="session.Event_Now" render="Label" position="350,900" size="100,40" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
 			<convert type="EventTime">StartTime</convert>
 			<convert type="ClockToText">Format:%H:%M</convert>
 		</widget>
-		<widget source="session.Event_Now" render="Label" position="430,940" size="130,40" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
+		<widget source="session.Event_Now" render="Label" position="440,900" size="130,40" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
 			<convert type="EventTime">EndTime</convert>
 			<convert type="ClockToText">Format:- %H:%M</convert>
 		</widget>
-		<widget source="session.Event_Now" render="Label" position="580,940" size="300,40" font="Regular;30" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
+		<widget source="session.Event_Now" render="Label" position="590,900" size="300,40" font="Regular;30" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
 			<convert type="EventTime">Remaining</convert>
 			<convert type="RemainingToText"/>
 		</widget>
-		<widget source="session.Event_Now" render="Progress" position="340,992" size="1200,6" pixmap="infobar/pbar_slim.png" backgroundColor="un33333a" transparent="0" borderWidth="0" zPosition="2">
+		<widget source="session.Event_Now" render="Progress" position="350,952" size="1080,6" pixmap="infobar/pbar_slim.png" backgroundColor="un33333a" transparent="0" borderWidth="0" zPosition="2">
 			<convert type="EventTime">Progress</convert>
 		</widget>
-		<eLabel text="Next" position="340,1012" size="110,40" font="Medium;28" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2"/>
-		<widget source="session.Event_Next" render="Label" position="450,1012" size="100,40" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
+		<eLabel text="Next" position="350,972" size="110,40" font="Medium;28" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2"/>
+		<widget source="session.Event_Next" render="Label" position="460,972" size="100,40" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2">
 			<convert type="EventTime">StartTime</convert>
 			<convert type="ClockToText">Format:%H:%M</convert>
 		</widget>
-		<widget source="session.Event_Next" render="Label" position="550,1012" size="990,40" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
+		<widget source="session.Event_Next" render="Label" position="560,972" size="870,40" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2">
 			<convert type="EventName">Name</convert>
 		</widget>
-		<widget source="global.CurrentTime" render="Label" position="1560,836" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="2">
+		<widget source="global.CurrentTime" render="Label" position="1500,796" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="2">
 			<convert type="ClockToText">Format:%H:%M</convert>
 		</widget>
-		<widget source="global.CurrentTime" render="Label" position="1360,906" size="500,36" font="Regular;26" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="2">
+		<widget source="global.CurrentTime" render="Label" position="1300,866" size="500,36" font="Regular;26" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="2">
 			<convert type="ClockToText">Date</convert>
 		</widget>
-		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_4_3.png" position="1800,962" size="60,32" zPosition="3" alphatest="blend">
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_4_3.png" position="1740,922" size="60,32" zPosition="3" alphatest="blend">
 			<convert type="ServiceInfo">IsSDAndNotWidescreen</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_16_9.png" position="1800,962" size="60,32" zPosition="3" alphatest="blend">
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_16_9.png" position="1740,922" size="60,32" zPosition="3" alphatest="blend">
 			<convert type="ServiceInfo">IsSDAndWidescreen</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_hd.png" position="1800,962" size="60,32" zPosition="4" alphatest="blend">
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_hd.png" position="1740,922" size="60,32" zPosition="4" alphatest="blend">
 			<convert type="ServiceInfo">IsHD</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_4k.png" position="1800,962" size="60,32" zPosition="5" alphatest="blend">
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_format_4k.png" position="1740,922" size="60,32" zPosition="5" alphatest="blend">
 			<convert type="ServiceInfo">Is4K</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_txt_on.png" position="1742,962" size="50,32" zPosition="3" alphatest="blend">
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_txt_on.png" position="1682,922" size="50,32" zPosition="3" alphatest="blend">
 			<convert type="ServiceInfo">HasTelext</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_dolby_on.png" position="1684,962" size="50,32" zPosition="3" alphatest="blend">
+		<widget source="session.CurrentService" render="Pixmap" pixmap="infobar/ico_dolby_on.png" position="1624,922" size="50,32" zPosition="3" alphatest="blend">
 			<convert type="ServiceInfo">IsMultichannel</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" text="LOCKED" position="1544,962" size="132,32" font="Bold;22" foregroundColor="#000A0F1C" backgroundColor="#00F59E0B" cornerRadius="8" halign="center" valign="center" zPosition="3">
+		<widget source="session.CurrentService" render="FixedLabel" text="LOCKED" position="1484,922" size="132,32" font="Bold;22" foregroundColor="#000A0F1C" backgroundColor="#00F59E0B" cornerRadius="8" halign="center" valign="center" zPosition="3">
 			<convert type="ServiceInfo">IsCrypted</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget source="session.RecordState" render="Pixmap" pixmap="buttons/rec.png" position="1506,963" size="30,30" zPosition="3" alphatest="on">
+		<widget source="session.RecordState" render="Pixmap" pixmap="buttons/rec.png" position="1446,923" size="30,30" zPosition="3" alphatest="on">
 			<convert type="ConditionalShowHide"/>
 		</widget>
 	</screen>
 
+	<screen name="Volume" title="Volume" position="100,70" size="560,76" backgroundColor="transparent" zPosition="10" flags="wfNoBorder">
+		<!-- Luma TV 1.3.0: volume pill, top left inside the safe area -->
+		<ePixmap pixmap="menu/vol_panel.png" position="0,0" size="560,76" alphatest="blend" zPosition="0"/>
+		<ePixmap pixmap="menu/vol_icon.png" position="24,18" size="40,40" alphatest="blend" zPosition="1"/>
+		<ePixmap pixmap="menu/vol_track.png" position="84,33" size="380,10" alphatest="blend" zPosition="1"/>
+		<widget name="Volume" pixmap="menu/vol_fill.png" position="84,33" size="380,10" transparent="1" zPosition="2"/>
+		<widget name="VolumeText" position="474,0" size="70,76" font="Medium;32" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" halign="center" valign="center" zPosition="2"/>
+	</screen>
+
+	<screen name="Mute" title="Mute" position="100,70" size="76,76" backgroundColor="transparent" zPosition="10" flags="wfNoBorder">
+		<ePixmap pixmap="menu/mute_panel.png" position="0,0" size="76,76" alphatest="blend" zPosition="0"/>
+		<ePixmap pixmap="menu/mute_icon.png" position="18,18" size="40,40" alphatest="blend" zPosition="1"/>
+	</screen>
+
 	<screen name="MenuTemplate">
-		<!-- Luma TV 1.0.1: menu down the left over live TV, with the Luma TV wordmark -->
+		<!-- Luma TV 1.3.0: menu down the left over live TV, inside the safe area -->
 		<ePixmap pixmap="menu/shade_bottom.png" position="0,940" size="1920,140" alphatest="off" zPosition="-2"/>
 		<ePixmap pixmap="menu/panel_left.png" position="0,0" size="1100,1080" alphatest="off" zPosition="-1"/>
-		<eLabel text="LUMA TV" position="90,18" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
-		<widget source="Title" render="Label" position="90,64" size="960,70" font="Medium;48" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
-		<widget source="global.CurrentTime" render="Label" position="1560,46" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
+		<eLabel text="LUMA TV" position="110,56" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="Title" render="Label" position="110,96" size="940,70" font="Medium;48" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="global.CurrentTime" render="Label" position="1500,60" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
 			<convert type="ClockToText">Format:%H:%M</convert>
 		</widget>
-		<widget source="global.CurrentTime" render="Label" position="1360,116" size="500,36" font="Regular;26" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
+		<widget source="global.CurrentTime" render="Label" position="1300,130" size="500,36" font="Regular;26" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
 			<convert type="ClockToText">Date</convert>
 		</widget>
-		<widget source="menu" render="Listbox" position="90,170" size="720,800" transparent="1" scrollbarMode="showNever" selectionPixmap="menu/sel_item.png" zPosition="1">
+		<widget source="menu" render="Listbox" position="100,176" size="720,720" transparent="1" scrollbarMode="showNever" selectionPixmap="menu/sel_item.png" zPosition="1">
 			<convert type="TemplatedMultiContent">
 				{"template": [ MultiContentEntryText(pos = (34,0), size = (660,80), flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0) ],
 				"fonts": [gFont("Medium",38)],
@@ -108,30 +123,91 @@
 		</widget>
 		<panel name="ButtonTemplate"/>
 	</screen>
+
 	<screen name="LumaList" position="fill" flags="wfNoBorder" backgroundColor="transparent">
-		<!-- Luma TV 1.2.0: home, settings and country menus, down the left over live TV -->
+		<!-- Luma TV 1.3.0: home, settings, countries and the all-channels list, inside the safe area -->
 		<ePixmap pixmap="menu/shade_bottom.png" position="0,940" size="1920,140" alphatest="off" zPosition="-2"/>
 		<ePixmap pixmap="menu/panel_left.png" position="0,0" size="1100,1080" alphatest="off" zPosition="-1"/>
-		<eLabel text="LUMA TV" position="90,18" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
-		<widget source="Title" render="Label" position="90,64" size="960,70" font="Medium;48" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
-		<widget source="global.CurrentTime" render="Label" position="1560,46" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
+		<eLabel text="LUMA TV" position="110,56" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="Title" render="Label" position="110,96" size="940,70" font="Medium;48" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="global.CurrentTime" render="Label" position="1500,60" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
 			<convert type="ClockToText">Format:%H:%M</convert>
 		</widget>
-		<widget source="global.CurrentTime" render="Label" position="1360,116" size="500,36" font="Regular;26" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
+		<widget source="global.CurrentTime" render="Label" position="1300,130" size="500,36" font="Regular;26" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
 			<convert type="ClockToText">Date</convert>
 		</widget>
-		<widget source="list" render="Listbox" position="90,170" size="900,800" transparent="1" scrollbarMode="showNever" selectionPixmap="menu/sel_item_wide.png" zPosition="1">
+		<widget source="list" render="Listbox" position="100,176" size="900,720" transparent="1" scrollbarMode="showNever" selectionPixmap="menu/sel_item_wide.png" zPosition="1">
 			<convert type="TemplatedMultiContent">
 				{"template": [
 					MultiContentEntryPixmapAlphaBlend(pos = (18,16), size = (72,48), png = 2),
-					MultiContentEntryText(pos = (108,0), size = (600,80), font = 0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0),
-					MultiContentEntryText(pos = (700,0), size = (176,80), font = 1, flags = RT_HALIGN_RIGHT|RT_VALIGN_CENTER, text = 1, color = 0x8DB8FF, color_sel = 0xFFFFFF)
+					MultiContentEntryText(pos = (108,0), size = (560,80), font = 0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0),
+					MultiContentEntryText(pos = (660,0), size = (216,80), font = 1, flags = RT_HALIGN_RIGHT|RT_VALIGN_CENTER, text = 1, color = 0x8DB8FF, color_sel = 0xFFFFFF)
 				],
 				"fonts": [gFont("Medium",34), gFont("Regular",26)],
 				"itemHeight": 80
 				}
 			</convert>
 		</widget>
-		<widget source="hint" render="Label" position="90,1010" size="1300,44" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="hint" render="Label" position="110,924" size="1300,44" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+	</screen>
+
+	<screen name="LumaCheck" position="fill" flags="wfNoBorder" backgroundColor="#000A0F1C">
+		<!-- Luma TV 1.3.0: channel check, covers the picture while the box flicks through channels -->
+		<eLabel text="LUMA TV" position="110,56" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="left" valign="center"/>
+		<widget source="title" render="Label" position="260,380" size="1400,70" font="Medium;48" foregroundColor="foreground" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="channel" render="Label" position="260,466" size="1400,50" font="Regular;34" foregroundColor="grey" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<eLabel position="460,560" size="1000,8" backgroundColor="un33333a"/>
+		<widget source="progress" render="Progress" position="460,560" size="1000,8" pixmap="infobar/pbar_slim.png" transparent="1" borderWidth="0" zPosition="1"/>
+		<widget source="status" render="Label" position="260,600" size="1400,50" font="Regular;32" foregroundColor="accentsoft" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="hint" render="Label" position="260,900" size="1400,44" font="Regular;28" foregroundColor="grey" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+	</screen>
+
+	<screen name="ChannelSelectionTemplate" title="Channel Selection" position="fill" flags="wfNoBorder">
+		<!-- Luma TV 1.3.0: guide-style channel list inside the safe area, with its own colour buttons -->
+		<ePixmap pixmap="backgrounds/bg_main.png" position="0,0" size="1920,1080" zPosition="-10"/>
+		<widget source="Title" render="Label" position="110,58" size="1060,56" font="Medium;36" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center"/>
+		<widget source="global.CurrentTime" render="Label" position="1500,58" size="300,56" font="Medium;44" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center">
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<eLabel position="1198,124" size="604,342" backgroundColor="line" zPosition="0"/>
+		<widget source="session.VideoPicture" render="Pig" position="1200,126" size="600,338" backgroundColor="transparent" zPosition="1"/>
+		<widget source="ServiceEvent" render="Label" position="110,124" size="1060,44" font="Medium;32" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center">
+			<convert type="ServiceName">Name</convert>
+		</widget>
+		<widget source="ServiceEvent" render="Label" position="110,168" size="1060,68" font="Medium;52" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center">
+			<convert type="EventName">Name</convert>
+		</widget>
+		<widget source="ServiceEvent" render="Label" position="110,240" size="100,40" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center">
+			<convert type="EventTime">StartTime</convert>
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget source="ServiceEvent" render="Label" position="200,240" size="130,40" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" halign="left" valign="center">
+			<convert type="EventTime">EndTime</convert>
+			<convert type="ClockToText">Format:- %H:%M</convert>
+		</widget>
+		<widget source="ServiceEvent" render="Progress" position="350,257" size="320,6" pixmap="infobar/pbar_slim.png" backgroundColor="un33333a" transparent="0" borderWidth="0">
+			<convert type="EventTime">Progress</convert>
+		</widget>
+		<widget source="ServiceEvent" render="Label" position="110,292" size="1060,166" font="Regular;28" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" halign="left" valign="top">
+			<convert type="EventName">FullDescription</convert>
+		</widget>
+		<eLabel position="100,478" size="1720,1" backgroundColor="line"/>
+		<widget name="list" position="100,490" size="1720,464" itemHeight="58" itemHeightTwoLine="104" transparent="1" scrollbarMode="showOnDemand"
+			serviceNumberFont="Regular;32" serviceNameFont="Medium;34" serviceInfoFont="Regular;30" serviceRemainingInfoFont="Regular;28"
+			picServiceEventProgressbar="window/progress.png" progressbarHeight="10" progressBarWidth="120" progressPercentWidth="90" progressbarBorderWidth="0"
+			fieldMargins="20" nonplayableMargins="15" sidesMargin="20"
+			colorServiceDescription="accentsoft" colorServiceDescriptionSelected="white" foregroundColorServiceNotAvail="#5A6478"
+			colorEventProgressbarBorder="un33333a" colorEventProgressbarBorderSelected="darkgrey" backgroundColorMarked="#656565"
+			colorFallbackItem="#aaaaaa" colorServiceSelectedFallback="yellowsoft" colorServiceDescriptionFallback="yellowsoft" colorServiceDescriptionSelectedFallback="yellowsoft"/>
+		<eLabel position="0,962" size="1920,118" backgroundColor="basictemplatecolor"/>
+		<ePixmap pixmap="border/smallshadowline.png" position="0,960" size="1920,3"/>
+		<ePixmap pixmap="buttons/red.png" position="110,977" size="34,34" alphatest="blend" zPosition="2"/>
+		<widget name="key_red" position="156,974" size="370,40" font="Regular;32" foregroundColor="foreground" backgroundColor="black" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2"/>
+		<ePixmap pixmap="buttons/green.png" position="540,977" size="34,34" alphatest="blend" zPosition="2"/>
+		<widget name="key_green" position="586,974" size="370,40" font="Regular;32" foregroundColor="foreground" backgroundColor="black" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2"/>
+		<ePixmap pixmap="buttons/yellow.png" position="970,977" size="34,34" alphatest="blend" zPosition="2"/>
+		<widget name="key_yellow" position="1016,974" size="370,40" font="Regular;32" foregroundColor="foreground" backgroundColor="black" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2"/>
+		<ePixmap pixmap="buttons/blue.png" position="1400,977" size="34,34" alphatest="blend" zPosition="2"/>
+		<widget name="key_blue" position="1446,974" size="370,40" font="Regular;32" foregroundColor="foreground" backgroundColor="black" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2"/>
 	</screen>
 </skin>

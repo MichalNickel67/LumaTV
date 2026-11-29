@@ -1,0 +1,789 @@
+{
+ "note": "How Luma TV sorts the free channels. Order: overrides (checked by hand) > a language or country word in the channel name (strong_rules) > known channel names (country_rules with name) > the language of the channel's sound (found by the channel check) > broadcaster names (country_rules with provider) > Other countries, split by language. Patterns are case-insensitive regular expressions on the channel name (name) or the broadcaster (provider).",
+ "countries": [
+  {
+   "id": "pl",
+   "name": "Polska",
+   "flag": "pl",
+   "langs": [
+    "pol"
+   ]
+  },
+  {
+   "id": "en",
+   "name": "English",
+   "flag": "gb",
+   "langs": [
+    "eng"
+   ]
+  },
+  {
+   "id": "it",
+   "name": "Italia",
+   "flag": "it",
+   "langs": [
+    "ita"
+   ]
+  },
+  {
+   "id": "ar",
+   "name": "Arabic",
+   "flag": "arab",
+   "langs": [
+    "ara"
+   ]
+  },
+  {
+   "id": "fr",
+   "name": "Français",
+   "flag": "fr",
+   "langs": [
+    "fre",
+    "fra"
+   ]
+  },
+  {
+   "id": "de",
+   "name": "Deutsch",
+   "flag": "de",
+   "langs": [
+    "ger",
+    "deu",
+    "gsw"
+   ]
+  },
+  {
+   "id": "es",
+   "name": "Español",
+   "flag": "es",
+   "langs": [
+    "spa"
+   ]
+  },
+  {
+   "id": "pt",
+   "name": "Português",
+   "flag": "pt",
+   "langs": [
+    "por"
+   ]
+  },
+  {
+   "id": "uk",
+   "name": "Українська (Ukrainian)",
+   "flag": "ua",
+   "langs": [
+    "ukr"
+   ]
+  },
+  {
+   "id": "ru",
+   "name": "Русский (Russian)",
+   "flag": "world",
+   "langs": [
+    "rus"
+   ]
+  },
+  {
+   "id": "tr",
+   "name": "Türkçe",
+   "flag": "tr",
+   "langs": [
+    "tur"
+   ]
+  },
+  {
+   "id": "el",
+   "name": "Ελληνικά (Greek)",
+   "flag": "gr",
+   "langs": [
+    "gre",
+    "ell"
+   ]
+  },
+  {
+   "id": "ro",
+   "name": "Română",
+   "flag": "ro",
+   "langs": [
+    "rum",
+    "ron",
+    "mol"
+   ]
+  },
+  {
+   "id": "ku",
+   "name": "Kurdî (Kurdish)",
+   "flag": "kurd",
+   "langs": [
+    "kur",
+    "kmr",
+    "ckb",
+    "sdh"
+   ]
+  },
+  {
+   "id": "fa",
+   "name": "Farsi (Persian)",
+   "flag": "ir",
+   "langs": [
+    "per",
+    "fas",
+    "prs"
+   ]
+  },
+  {
+   "id": "zh",
+   "name": "Chinese",
+   "flag": "cn",
+   "langs": [
+    "chi",
+    "zho",
+    "cmn",
+    "yue"
+   ]
+  },
+  {
+   "id": "other",
+   "name": "Other countries",
+   "flag": "world",
+   "langs": []
+  }
+ ],
+ "always_show": [
+  "pl",
+  "en"
+ ],
+ "min_group": 3,
+ "categories": [
+  {
+   "id": "general",
+   "name": "Main channels",
+   "icon": "tv"
+  },
+  {
+   "id": "news",
+   "name": "News",
+   "icon": "news"
+  },
+  {
+   "id": "sport",
+   "name": "Sport",
+   "icon": "sport"
+  },
+  {
+   "id": "films",
+   "name": "Films and series",
+   "icon": "film"
+  },
+  {
+   "id": "docs",
+   "name": "Documentaries",
+   "icon": "docs"
+  },
+  {
+   "id": "kids",
+   "name": "Kids",
+   "icon": "kids"
+  },
+  {
+   "id": "music",
+   "name": "Music",
+   "icon": "music"
+  },
+  {
+   "id": "lifestyle",
+   "name": "Home, food and style",
+   "icon": "home"
+  },
+  {
+   "id": "shopping",
+   "name": "Shopping",
+   "icon": "shop"
+  },
+  {
+   "id": "faith",
+   "name": "Faith",
+   "icon": "star"
+  }
+ ],
+ "language_names": {
+  "hun": "Magyar",
+  "alb": "Shqip",
+  "sqi": "Shqip",
+  "srp": "Srpski",
+  "hrv": "Hrvatski",
+  "bos": "Bosanski",
+  "slv": "Slovenščina",
+  "cze": "Čeština",
+  "ces": "Čeština",
+  "slo": "Slovenčina",
+  "slk": "Slovenčina",
+  "bul": "Български",
+  "mac": "Македонски",
+  "mkd": "Македонски",
+  "heb": "Hebrew",
+  "hin": "Hindi",
+  "urd": "Urdu",
+  "ben": "Bengali",
+  "tam": "Tamil",
+  "pan": "Punjabi",
+  "pus": "Pashto",
+  "bal": "Balochi",
+  "aze": "Azərbaycan",
+  "geo": "Georgian",
+  "kat": "Georgian",
+  "arm": "Armenian",
+  "hye": "Armenian",
+  "kaz": "Kazakh",
+  "uzb": "Uzbek",
+  "tgk": "Tajik",
+  "tuk": "Turkmen",
+  "amh": "Amharic",
+  "tir": "Tigrinya",
+  "som": "Somali",
+  "swa": "Swahili",
+  "hau": "Hausa",
+  "yor": "Yoruba",
+  "orm": "Oromo",
+  "dut": "Nederlands",
+  "nld": "Nederlands",
+  "swe": "Svenska",
+  "dan": "Dansk",
+  "nor": "Norsk",
+  "fin": "Suomi",
+  "est": "Eesti",
+  "lav": "Latviešu",
+  "lit": "Lietuvių",
+  "bel": "Беларуская",
+  "jpn": "Japanese",
+  "kor": "Korean",
+  "vie": "Vietnamese",
+  "tha": "Thai",
+  "ind": "Indonesian",
+  "may": "Malay",
+  "msa": "Malay",
+  "fil": "Filipino",
+  "tgl": "Filipino",
+  "pol": "Polski",
+  "eng": "English",
+  "ita": "Italiano",
+  "ara": "Arabic",
+  "fre": "Français",
+  "ger": "Deutsch",
+  "spa": "Español",
+  "por": "Português",
+  "ukr": "Ukrainian",
+  "rus": "Russian",
+  "tur": "Türkçe",
+  "gre": "Greek",
+  "rum": "Română",
+  "kur": "Kurdish",
+  "per": "Farsi",
+  "chi": "Chinese"
+ },
+ "strong_rules": [
+  {
+   "country": "en",
+   "name": "\\benglish\\b"
+  },
+  {
+   "country": "ar",
+   "name": "\\barab|عرب"
+  },
+  {
+   "country": "fa",
+   "name": "persian|farsi|فارسی"
+  },
+  {
+   "country": "ku",
+   "name": "\\bkurd"
+  },
+  {
+   "country": "uk",
+   "name": "ukrain|україн"
+  },
+  {
+   "country": "ru",
+   "name": "\\bruss|русск"
+  },
+  {
+   "country": "tr",
+   "name": "\\bt[uü]rk(?!men)"
+  },
+  {
+   "country": "el",
+   "name": "hellenic|\\bgreek|ελλην"
+  },
+  {
+   "country": "de",
+   "name": "deutsch|\\bgerman"
+  },
+  {
+   "country": "fr",
+   "name": "fran[cç]ais"
+  },
+  {
+   "country": "es",
+   "name": "espa[nñ]ol|\\bspanish"
+  },
+  {
+   "country": "pt",
+   "name": "portugu"
+  },
+  {
+   "country": "it",
+   "name": "\\bital"
+  },
+  {
+   "country": "pl",
+   "name": "\\bpolsk|\\bpolska|\\bpolonia|\\bpoland"
+  },
+  {
+   "country": "zh",
+   "name": "chinese|中文"
+  }
+ ],
+ "country_rules": [
+  {
+   "country": "pl",
+   "name": "dla ciebie|\\btvp\\b|polsat|\\btvn|szlagier|\\btvc\\b|tvc super|antena|home tv|studiomed|stars\\.?tv|4fun|disco polo|polo tv|\\beska\\b|nowa tv|fokus tv|trwam|republika|wpolsce|kino polska|marco ?polo|okazje|wydarzenia|newsmax|^zero$|tele ?5|water planet|active family|kanał|telezakupy|puls ?2|metro tv|echo24|belsat"
+  },
+  {
+   "country": "pl",
+   "provider": "telewizja polska|polsat|canal\\+|nc\\+|orange polska|^tvn|polcast"
+  },
+  {
+   "country": "zh",
+   "name": "^cctv"
+  },
+  {
+   "country": "fr",
+   "name": "^cgtn f"
+  },
+  {
+   "country": "ru",
+   "name": "^cgtn r"
+  },
+  {
+   "country": "ar",
+   "name": "^cgtn a"
+  },
+  {
+   "country": "es",
+   "name": "^cgtn e"
+  },
+  {
+   "country": "it",
+   "name": "^rai\\b|italiana|canale ?5|italia ?1|rete ?4|20mediaset|\\biris\\b|^la ?5|tgcom|boing|cartoonito|top ?crime|twentyseven|mediaset|tv2000|padre pio|radio italia|kiss kiss|rtl 102|radiofreccia|radio zeta|videolina|telecupole|solo calcio|telesardegna|radionorba|san marino|uninettuno|camera deputati|senato|class tv|acisport|^super!|people tv|parole di vita|tiv[uù]|telepace|canale italia|radio monte carlo"
+  },
+  {
+   "country": "it",
+   "provider": "^rai$|mediaset|tv2000|persidera"
+  },
+  {
+   "country": "ar",
+   "name": "jazeera|hadath|asharq|sky news arabia|mashhad|sharjah|sharqiya|qatar|bahrain|kuwait|oman tv|sudan|libya|saudi|ekhbaria|^sbc\\b|aoula|2m monde|maghribia|laayoune|athaqafia|assadissa|arryadia|tamazight|tunisia|noursat|al karma|malakoot|mayadeen|coran|quran|sunnah"
+  },
+  {
+   "country": "ar",
+   "provider": "^snrt$|al jazeera|etisalat"
+  },
+  {
+   "country": "fr",
+   "name": "\\btv5|equidia"
+  },
+  {
+   "country": "de",
+   "name": "^srf|sender neu jerusalem|bibel tv"
+  },
+  {
+   "country": "de",
+   "provider": "srg ssr|schweizer radio"
+  },
+  {
+   "country": "es",
+   "name": "^tve|^24h$|telesur"
+  },
+  {
+   "country": "pt",
+   "name": "^rtp"
+  },
+  {
+   "country": "ru",
+   "name": "^rtvi|silk way|nastoyashcheye|ost ?/ ?west|настоящее"
+  },
+  {
+   "country": "ru",
+   "provider": "svoboda"
+  },
+  {
+   "country": "ku",
+   "name": "ronahi|\\bjin tv|sterk|medya haber|^nu tv|rudaw|kurdistan|\\bcira tv"
+  },
+  {
+   "country": "fa",
+   "name": "iran international|manoto|\\bgem\\b|simaye azadi|\\bpars\\b|\\bmohabat|\\bnejat|jam-?e-?jam"
+  },
+  {
+   "country": "uk",
+   "name": "^ua[: ]|freedom|\\brada\\b|espreso|priamyi|еспресо|прямий"
+  },
+  {
+   "country": "en",
+   "name": "bbc news|bbc world|^cnn\\b|cnbc|bloomberg|nhk|arirang|kbs world|^cgtn$|cgtn documentary|trt world|daystar|god tv|^tbn$|sonlife|ewtn|outdoor channel|world poker|cricket gold|sports first|bare knuckle|wildtv|world fishing|wedo ?tv|insight tv|greater love|glorious tv|amazing facts|angel tv|salvation tv|ayozat|myzen|love nature|edm events|mvmt"
+  }
+ ],
+ "category_rules": [
+  {
+   "category": "shopping",
+   "name": "okazje|shop|telezakup|qvc|hse24|vetrina|televendita|acquist"
+  },
+  {
+   "category": "kids",
+   "name": "kids|\\babc\\b|bajki|junior|disney|nick|cartoon|boing|yoyo|gulp|^super!|minimini|teletoon|mangas|cbbc|cbeebies|duck ?tv|baby"
+  },
+  {
+   "category": "sport",
+   "name": "sport|eleven|eurosport|arryadia|cricket|bare knuckle|poker|equidia|padel|acisport|solo calcio|fight|\\bksw\\b|motowizja|automoto|horse tv|\\bgol\\b|calcio|football|fútbol|racing"
+  },
+  {
+   "category": "news",
+   "name": "news|\\binfo|aktual|informac|wydarzenia|newsmax|^zero$|nachrichten|tgcom|\\btgr?\\b|cnn|bloomberg|cnbc|euronews|jazeera|arabiya|hadath|asharq|mayadeen|rudaw|kurdistan 24|iran international|trt world|france 24|^dw\\b|^cgtn|nhk|arirang|kbs world|telesur|^lci$|cnews|svoboda|nastoyashcheye|medya haber|ekhbaria|^24h$|\\b24\\b|haber|новин|новост|parliament|\\brada\\b|camera deputati|senato"
+  },
+  {
+   "category": "music",
+   "name": "music|muzyk|musica|4fun|disco|polo tv|\\beska\\b|stars\\.?tv|szlagier|\\bvox\\b|radio|rtl 102|kiss kiss|\\bmtv\\b|\\bedm\\b|radiofreccia|\\bhits?\\b|melody|mazzika|rotana clip"
+  },
+  {
+   "category": "faith",
+   "name": "trwam|ewtn|daystar|god tv|^tbn|sonlife|angel tv|glorious|amazing facts|salvation|malakoot|al karma|noursat|\\bmta\\b|padre pio|tv2000|vatican|parole di vita|telepace|hadi tv|greater love|coran|quran|sunnah|bayyinat|sender neu jerusalem|bibel|church|gospel|\\bnejat|mohabat|\\bsat-?7|\\bmiracle|christ|islam|\\bhuda\\b|iqraa|\\bpeace tv"
+  },
+  {
+   "category": "films",
+   "name": "film|kino|movie|cinema|seriale|series|fabula|\\btvc\\b|tvc super|antena|dla ciebie|\\biris\\b|twentyseven|top ?crime|wedo|action|crime|\\bhbo|\\baxn\\b|\\bfx\\b|scifi|13 ulica|skyshowtime|rai premium|mediaset extra|rai 4|\\bcine|drama|aflam|\\bmbc ?[24]\\b|\\bmax\\b"
+  },
+  {
+   "category": "docs",
+   "name": "histor|discovery|planet|geographic|marco ?polo|travel|adventure|da vinci|^focus|documentar|science|\\bwild|outdoor|fishing|\\btrek|animaux|chasse|rai 5|dmax|insight|natur|kultur|culture|wissen|\\bart[e]?\\b|storia|scuola"
+  },
+  {
+   "category": "lifestyle",
+   "name": "home tv|kuchnia|food|hgtv|style|domo|studiomed|cafe|\\btlc\\b|lifestyle|\\blife\\b|moda|fashion|class tv|real ?time|myzen|cook|kitchen|beauty|health|travel ?xp"
+  }
+ ],
+ "first": {
+  "pl": [
+   "TVP Polonia",
+   "TVP World",
+   "TVP INFO HD",
+   "TVP Info",
+   "Polonia 1",
+   "TELE 5",
+   "TVC",
+   "TVC SUPER",
+   "ANTENA",
+   "Dla Ciebie TV",
+   "Szlagier TV",
+   "Home TV",
+   "Zero"
+  ],
+  "en": [
+   "BBC News",
+   "Al Jazeera English",
+   "DW English",
+   "France 24 English",
+   "TRT World",
+   "Euronews English",
+   "TVP World"
+  ]
+ },
+ "override_names": {
+  "1:0:1:4239:2F44:13E:820000:0:0:0:": "TVP Polonia",
+  "1:0:1:423C:3DB8:13E:820000:0:0:0:": "Polonia 1",
+  "1:0:1:423B:3DB8:13E:820000:0:0:0:": "TELE 5",
+  "1:0:19:4232:2F44:13E:820000:0:0:0:": "Dla Ciebie TV",
+  "1:0:1:1139:2AF8:13E:820000:0:0:0:": "TVP INFO HD",
+  "1:0:1:423A:2F44:13E:820000:0:0:0:": "TVP World",
+  "1:0:1:290B:1EDC:71:820000:0:0:0:": "Zero",
+  "1:0:1:1C8A:1CE8:71:820000:0:0:0:": "Newsmax Polska",
+  "1:0:1:C1E:1E78:71:820000:0:0:0:": "Polsat Sport HD",
+  "1:0:1:3D67:2C88:13E:820000:0:0:0:": "TVP Historia",
+  "1:0:1:424B:3DB8:13E:820000:0:0:0:": "Marco Polo",
+  "1:0:1:3D5F:2C88:13E:820000:0:0:0:": "TVP ABC",
+  "1:0:1:428E:2BC0:13E:820000:0:0:0:": "4Fun Kids",
+  "1:0:1:428D:2BC0:13E:820000:0:0:0:": "4Fun.TV",
+  "1:0:1:428F:2BC0:13E:820000:0:0:0:": "4Fun Dance",
+  "1:0:1:427F:2BC0:13E:820000:0:0:0:": "Stars.TV",
+  "1:0:1:1C8D:1CE8:71:820000:0:0:0:": "TV Okazje",
+  "1:0:1:3330:1388:13E:820000:0:0:0:": "BBC News",
+  "1:0:19:1C8A:332C:13E:820000:0:0:0:": "Al Jazeera English",
+  "1:0:1:332D:1388:13E:820000:0:0:0:": "DW English",
+  "1:0:19:328:3BC4:13E:820000:0:0:0:": "France 24 English",
+  "1:0:1:323:3BC4:13E:820000:0:0:0:": "TRT World",
+  "1:0:16:233E:2328:13E:820000:0:0:0:": "Euronews English",
+  "1:0:19:215:384:13E:820000:0:0:0:": "NHK World-Japan",
+  "1:0:1:368:3C28:13E:820000:0:0:0:": "CGTN",
+  "1:0:1:3332:1388:13E:820000:0:0:0:": "Arirang",
+  "1:0:1:1325:33F4:13E:820000:0:0:0:": "KBS World",
+  "1:0:1:1326:33F4:13E:820000:0:0:0:": "CNBC",
+  "1:0:1:1C86:332C:13E:820000:0:0:0:": "Bloomberg",
+  "1:0:1:2C4:14B4:13E:820000:0:0:0:": "Bare Knuckle FC",
+  "1:0:1:2C3:14B4:13E:820000:0:0:0:": "Sports First",
+  "1:0:1:2BF:14B4:13E:820000:0:0:0:": "Cricket Gold",
+  "1:0:1:2BD:14B4:13E:820000:0:0:0:": "World Poker Tour",
+  "1:0:1:369:3C28:13E:820000:0:0:0:": "CGTN Documentary",
+  "1:0:1:2BE:14B4:13E:820000:0:0:0:": "Outdoor Channel",
+  "1:0:1:2C7:14B4:13E:820000:0:0:0:": "WildTV",
+  "1:0:1:2C8:14B4:13E:820000:0:0:0:": "World Fishing Network",
+  "1:0:19:2C9:14B4:13E:820000:0:0:0:": "wedotv Movies",
+  "1:0:1:29D1:1C20:13E:820000:0:0:0:": "EWTN Europe",
+  "1:0:19:1200:2B5C:13E:820000:0:0:0:": "Daystar"
+ },
+ "overrides": {
+  "1:0:1:4239:2F44:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "general"
+   ]
+  ],
+  "1:0:1:423C:3DB8:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "general"
+   ]
+  ],
+  "1:0:1:423B:3DB8:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "general"
+   ]
+  ],
+  "1:0:19:4232:2F44:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "general"
+   ]
+  ],
+  "1:0:1:1139:2AF8:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "news"
+   ]
+  ],
+  "1:0:1:423A:2F44:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "news"
+   ],
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:290B:1EDC:71:820000:0:0:0:": [
+   [
+    "pl",
+    "news"
+   ]
+  ],
+  "1:0:1:1C8A:1CE8:71:820000:0:0:0:": [
+   [
+    "pl",
+    "news"
+   ]
+  ],
+  "1:0:1:C1E:1E78:71:820000:0:0:0:": [
+   [
+    "pl",
+    "sport"
+   ]
+  ],
+  "1:0:1:3D67:2C88:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "docs"
+   ]
+  ],
+  "1:0:1:424B:3DB8:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "docs"
+   ]
+  ],
+  "1:0:1:3D5F:2C88:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "kids"
+   ]
+  ],
+  "1:0:1:428E:2BC0:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "kids"
+   ]
+  ],
+  "1:0:1:428D:2BC0:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "music"
+   ]
+  ],
+  "1:0:1:428F:2BC0:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "music"
+   ]
+  ],
+  "1:0:1:427F:2BC0:13E:820000:0:0:0:": [
+   [
+    "pl",
+    "music"
+   ]
+  ],
+  "1:0:1:1C8D:1CE8:71:820000:0:0:0:": [
+   [
+    "pl",
+    "shopping"
+   ]
+  ],
+  "1:0:1:3330:1388:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:19:1C8A:332C:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:332D:1388:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:19:328:3BC4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:323:3BC4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:16:233E:2328:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:19:215:384:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:368:3C28:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:3332:1388:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:1325:33F4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:1326:33F4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:1C86:332C:13E:820000:0:0:0:": [
+   [
+    "en",
+    "news"
+   ]
+  ],
+  "1:0:1:2C4:14B4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "sport"
+   ]
+  ],
+  "1:0:1:2C3:14B4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "sport"
+   ]
+  ],
+  "1:0:1:2BF:14B4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "sport"
+   ]
+  ],
+  "1:0:1:2BD:14B4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "sport"
+   ]
+  ],
+  "1:0:1:369:3C28:13E:820000:0:0:0:": [
+   [
+    "en",
+    "docs"
+   ]
+  ],
+  "1:0:1:2BE:14B4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "docs"
+   ]
+  ],
+  "1:0:1:2C7:14B4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "docs"
+   ]
+  ],
+  "1:0:1:2C8:14B4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "docs"
+   ]
+  ],
+  "1:0:19:2C9:14B4:13E:820000:0:0:0:": [
+   [
+    "en",
+    "films"
+   ]
+  ],
+  "1:0:1:29D1:1C20:13E:820000:0:0:0:": [
+   [
+    "en",
+    "faith"
+   ]
+  ],
+  "1:0:19:1200:2B5C:13E:820000:0:0:0:": [
+   [
+    "en",
+    "faith"
+   ]
+  ]
+ }
+}
