@@ -4,7 +4,7 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Install
 - **From GitHub (box on the network):** in OpenWebif, or with `opkg install`, install
-  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.3.1_all.ipk`
+  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.3.2_all.ipk`
 - **From a USB stick:** copy the `.ipk` file from `releases/` onto the stick as it is (don't unzip it), plug it in, then
   **Menu > Setup > Luma TV > Update from USB stick** (or `opkg install /media/usb/<file>.ipk` the first time).
 - Switch it on: **Menu > Setup > System > GUI Settings > GUI Skin > LumaTV**.
@@ -43,8 +43,11 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   TV's own setting: Picture size / Aspect ratio > Just Scan, Screen Fit, Full Pixel, 1:1 or Original.
 
 ## Updates
-- When the box starts it reads `version.json` from this repo. If there's a newer version it asks
-  **Update now / Not now / Skip this version**. Nothing updates without asking.
+- When the box starts, when it's switched on from standby, and every 6 hours while it's on, it reads `version.json`
+  from this repo. If there's a newer version it asks **Update now / Not now / Skip this version**, once live TV is
+  showing (not over a menu). Nothing updates without asking.
+- If the box isn't online yet (Wi-Fi still connecting), it tries again after 30 s, 1, 2, 5, 10 and 30 minutes.
+  "Not now" waits until the next restart or 12 hours. What happened is written to `/tmp/lumatv.log`.
 - **Menu > Setup > Luma TV**: check GitHub now, update from a USB stick, or turn the start-up check off.
 
 ## Releasing an update

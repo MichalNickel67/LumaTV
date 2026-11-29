@@ -74,7 +74,9 @@ TOKEN_FILE = "/etc/enigma2/lumatv.token"  # only needed if the repo is made priv
 BASES = {"skin": SKIN_DIR, "plugin": PLUGIN_DIR}
 USB_ROOTS = ("/media", "/autofs")
 SKIP_MOUNTS = ("net", "autofs")
-BOOT_DELAY = 40  # seconds after start-up, so the network is up
+BOOT_DELAY = 25  # seconds after start-up before the first update check
+RETRY_DELAYS = (30, 60, 120, 300, 600, 1800)  # when GitHub can't be reached yet (Wi-Fi still connecting)
+RECHECK_HOURS = 6  # while the box stays on
 E2 = "/etc/enigma2"
 
 LAMEDB = os.path.join(E2, "lamedb")
@@ -118,6 +120,7 @@ config.plugins.lumatv.check_asked_day = ConfigText(default="", fixed_size=False)
 config.plugins.lumatv.logos_auto = ConfigYesNo(default=True)
 config.plugins.lumatv.logos_last = ConfigText(default="", fixed_size=False)
 config.plugins.lumatv.bootlogo = ConfigYesNo(default=True)
+config.plugins.lumatv.snooze = ConfigText(default="", fixed_size=False)  # "Not now": don't ask again before this time (except after a restart)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -2019,20 +2022,57 @@ def _close_info(session):
 
 # ---------------------------------------------------------------- updater dialogs
 
+def _watching_tv(session):
+	"""True when live TV is showing (no menu, list or other screen open), so a question won't get in the way."""
+	try:
+		from Screens.InfoBar import InfoBar
+		return not Screens.Standby.inStandby and InfoBar.instance is not None and session.current_dialog is InfoBar.instance
+	except Exception:
+		return True
+
+
+def _snoozed_until():
+	try:
+		return int(config.plugins.lumatv.snooze.value or 0)
+	except ValueError:
+		return 0
+
+
 class Updater(object):
 	def __init__(self, session):
 		self.session = session
 		self.console = None
+		self.busy = False
+		self.asking = False
+		self.waiting = False
+		self.failures = 0
+		self.last_ok = 0
 
 	# GitHub --------------------------------------------------------------
-	def check(self, silent=False):
+	def check(self, silent=False, reason="menu"):
+		"""reason: menu (asked from the menu), boot, wake (switched on from standby), timer or retry."""
+		if self.busy:
+			if not silent:
+				_show(self.session, "Already checking for updates...", 5)
+			return
+		if silent and (self.asking or self.waiting):
+			return
+		if silent and not local_ip():
+			self.failed("the box isn't connected to the network yet", silent, reason)
+			return
+		self.busy = True
+		_log("update check (%s)" % reason)
 		d = threads.deferToThread(get_manifest)
-		d.addCallback(self.got_manifest, silent)
-		d.addErrback(self.check_failed, silent)
+		d.addCallback(self.got_manifest, silent, reason)
+		d.addErrback(lambda failure: self.failed(failure.getErrorMessage(), silent, reason))
 
-	def got_manifest(self, manifest, silent):
+	def got_manifest(self, manifest, silent, reason="menu"):
+		self.busy = False
+		self.failures = 0
+		self.last_ok = time.time()
 		local = installed_version()
 		remote = manifest["version"]
+		_log("update check: GitHub has %s, the box has %s" % (remote, local))
 		if not is_newer(remote, local):
 			if not silent:
 				self.session.open(MessageBox, "%s is up to date (version %s)." % (NAME, local), MessageBox.TYPE_INFO, timeout=8)
@@ -2042,33 +2082,82 @@ class Updater(object):
 		if silent and remote == config.plugins.lumatv.skipped.value:
 			_ask_check(self.session)
 			return
+		if silent and reason != "boot" and time.time() < _snoozed_until():
+			return  # "Not now" was pressed earlier today; a restart asks again
+		if silent and not _watching_tv(self.session):
+			self.waiting = True
+			reactor.callLater(20, self.offer_when_watching, manifest)
+			return
+		self.offer(manifest)
+
+	def offer_when_watching(self, manifest):
+		"""Wait until a menu or the channel list is closed before asking."""
+		if Screens.Standby.inStandby:
+			self.waiting = False  # asked again when the box is switched on
+			return
+		if not _watching_tv(self.session):
+			reactor.callLater(20, self.offer_when_watching, manifest)
+			return
+		self.waiting = False
+		self.offer(manifest)
+
+	def offer(self, manifest):
+		if self.asking:
+			return
+		self.asking = True
+		local = installed_version()
 		notes = manifest.get("notes", "")
-		text = "%s %s is available. You have %s.%s\n\nUpdate now?" % (NAME, remote, local, ("\n\n" + notes) if notes else "")
+		text = "%s %s is available. You have %s.%s\n\nUpdate now?" % (NAME, manifest["version"], local, ("\n\n" + notes) if notes else "")
 		choices = [("Update now", "update"), ("Not now", "later"), ("Skip this version", "skip")]
-		self.session.openWithCallback(lambda answer: self.answered(answer, manifest), MessageBox, _n(text), MessageBox.TYPE_YESNO, list=choices)
+		try:
+			self.session.openWithCallback(lambda answer: self.answered(answer, manifest), MessageBox, _n(text), MessageBox.TYPE_YESNO, list=choices)
+		except Exception as e:  # a screen was closing at that moment: try again shortly
+			_log("update question postponed:", e)
+			self.asking = False
+			self.waiting = True
+			reactor.callLater(10, self.offer_when_watching, manifest)
 
 	def answered(self, answer, manifest):
+		self.asking = False
 		if answer == "update":
 			self.session.open(MessageBox, "Downloading %s %s..." % (NAME, manifest["version"]), MessageBox.TYPE_INFO, timeout=3)
 			d = threads.deferToThread(apply_update, manifest)
 			d.addCallback(self.updated)
 			d.addErrback(self.update_failed)
-		elif answer == "skip":
+			return
+		if answer == "skip":
 			config.plugins.lumatv.skipped.value = manifest["version"]
 			_save(config.plugins.lumatv.skipped)
+		else:
+			config.plugins.lumatv.snooze.value = str(int(time.time() + 12 * 3600))
+			_save(config.plugins.lumatv.snooze)
+		_ask_check(self.session)
 
 	def updated(self, manifest):
+		_log("updated to", manifest["version"])
 		self.ask_restart("%s updated to %s." % (NAME, manifest["version"]))
 
-	def check_failed(self, failure, silent):
-		print("[LumaTV] update check failed:", failure.getErrorMessage())
+	def failed(self, message, silent, reason="menu"):
+		self.busy = False
+		_log("update check failed (%s): %s" % (reason, message))
 		if not silent:
-			self.session.open(MessageBox, "Couldn't reach GitHub.\n\n%s" % failure.getErrorMessage(), MessageBox.TYPE_ERROR, timeout=15)
+			self.session.open(MessageBox, "Couldn't reach GitHub.\n\nCheck the box is connected to the internet (Menu > Setup > Network), then try again.\n\n%s" % message, MessageBox.TYPE_ERROR, timeout=20)
+			return
+		if self.failures == 0:
+			_ask_check(self.session)  # the channel check doesn't need the internet
+		if self.failures < len(RETRY_DELAYS):
+			reactor.callLater(RETRY_DELAYS[self.failures], self.retry)
+			self.failures += 1
 		else:
-			_ask_check(self.session)
+			self.failures = 0  # give up until the box is next switched on or restarted
+
+	def retry(self):
+		if Screens.Standby.inStandby:
+			return  # checked again when the box is switched on
+		self.check(silent=True, reason="retry")
 
 	def update_failed(self, failure):
-		print("[LumaTV] update failed:", failure.getErrorMessage())
+		_log("update failed:", failure.getErrorMessage())
 		self.session.open(MessageBox, "The update didn't finish.\n\n%s" % failure.getErrorMessage(), MessageBox.TYPE_ERROR)
 
 	# USB -----------------------------------------------------------------
@@ -2232,14 +2321,46 @@ def _boot_check():
 		first_run = config.misc.firstrun.value
 	except AttributeError:
 		first_run = False
-	if first_run or Screens.Standby.inStandby:
-		reactor.callLater(300, _boot_check)  # try again in 5 minutes
+	if first_run:
+		reactor.callLater(300, _boot_check)  # the first-start wizard is running
+		return
+	if Screens.Standby.inStandby:  # started in standby: check when it's switched on
+		_standby_started()
 		return
 	if config.plugins.lumatv.check_on_start.value:
-		_updater.check(silent=True)
+		_updater.check(silent=True, reason="boot")
 	else:
 		_ask_check(_updater.session)
-	reactor.callLater(90, _boot_logos)
+
+
+def _standby_started(configElement=None):
+	"""The box went into standby: look for updates when it's switched on again."""
+	try:
+		from Screens.Standby import inStandby
+		if inStandby is not None and _switched_on not in inStandby.onClose:
+			inStandby.onClose.append(_switched_on)
+	except Exception as e:
+		_log("standby hook:", e)
+
+
+def _switched_on():
+	reactor.callLater(20, _wake_check)
+
+
+def _wake_check():
+	if _updater is None or Screens.Standby.inStandby or not config.plugins.lumatv.check_on_start.value:
+		return
+	_updater.failures = 0
+	_updater.check(silent=True, reason="wake")
+
+
+def _timer_check():
+	"""While the box stays on, look for updates every few hours."""
+	reactor.callLater(RECHECK_HOURS * 3600, _timer_check)
+	if _updater is None or Screens.Standby.inStandby or not config.plugins.lumatv.check_on_start.value:
+		return
+	if time.time() - _updater.last_ok > RECHECK_HOURS * 3600 - 300:
+		_updater.check(silent=True, reason="timer")
 
 
 def _boot_logos():
@@ -2283,8 +2404,14 @@ def sessionstart(reason, session=None, **kwargs):
 	if reason == 0 and session is not None:
 		_get_updater(session)
 		_boot_fit()
+		try:
+			config.misc.standbyCounter.addNotifier(_standby_started, initial_call=False)
+		except AttributeError:
+			pass
 		reactor.callLater(8, _boot_channels)
 		reactor.callLater(BOOT_DELAY, _boot_check)
+		reactor.callLater(120, _boot_logos)
+		reactor.callLater(RECHECK_HOURS * 3600, _timer_check)
 
 
 def open_menu(session, **kwargs):
