@@ -718,6 +718,11 @@ def make_sky_graphics():
     pill = hgrad((w, h), ACC_D, ACC).convert("RGBA")
     pill.putalpha(m)
     save(pill, "menu/sel_item.png")
+    w = 900
+    m = mask_from((w, h), lambda d, s: d.rounded_rectangle([0, 4 * s, w * s - 1, (h - 4) * s - 1], radius=16 * s, fill=255))
+    pill = hgrad((w, h), ACC_D, ACC).convert("RGBA")
+    pill.putalpha(m)
+    save(pill, "menu/sel_item_wide.png")
 
 
 def replace_screen(text, name, block):

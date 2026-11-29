@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
 #
-# Luma TV updater for OpenPLi (Enigma2), Python 2 and 3.
+# Luma TV for OpenPLi (Enigma2), Python 2 and 3.
 #
-# - When the box starts, checks GitHub for a newer Luma TV and asks:
-#   Update now / Not now / Skip this version. It never updates on its own.
-# - Menu > Setup > Luma TV: check GitHub now, update from a USB stick,
-#   switch the start-up check on or off, and hide locked (paid) channels.
+# - Home menu on the MENU button (Channels, TV guide, Recordings, Timers,
+#   Luma TV settings, All settings, Standby / restart).
+# - Countries with flags and categories, built as normal channel lists
+#   ("userbouquet.luma_<country>.tv" with a sub-list per category).
+# - Channel list colour buttons: Red = Countries, Green = All,
+#   Yellow = Show/Hide paid channels, Blue = Favourites.
+# - Hides locked (paid) channels from the All / Satellites / Provider lists.
+# - Updates from GitHub (asked at start-up, never forced) or a USB stick.
 #
 # GitHub updates are described by version.json in the repo. Every file is
 # downloaded and checked against its sha256 before anything is written, and
@@ -33,12 +37,17 @@ from twisted.internet import reactor, threads
 
 from enigma import eDVBDB, eServiceReference
 
+from Components.ActionMap import ActionMap
 from Components.config import config, configfile, ConfigSubsection, ConfigText, ConfigYesNo
 from Components.Console import Console
+from Components.Sources.List import List
+from Components.Sources.StaticText import StaticText
 from Plugins.Plugin import PluginDescriptor
 from Screens.ChoiceBox import ChoiceBox
 from Screens.MessageBox import MessageBox
+from Screens.Screen import Screen
 import Screens.Standby
+from Tools.LoadPixmap import LoadPixmap
 
 NAME = "Luma TV"
 REPO = "MichalNickel67/LumaTV"
@@ -46,29 +55,39 @@ BRANCH = "main"
 MANIFEST = "version.json"
 SKIN_DIR = "/usr/share/enigma2/LumaTV"
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+ICON_DIR = os.path.join(PLUGIN_DIR, "icons")
+CATALOG = os.path.join(PLUGIN_DIR, "catalog.json")
 VERSION_FILE = os.path.join(SKIN_DIR, "version.txt")
 TOKEN_FILE = "/etc/enigma2/lumatv.token"  # only needed if the repo is made private
 BASES = {"skin": SKIN_DIR, "plugin": PLUGIN_DIR}
 USB_ROOTS = ("/media", "/autofs")
 SKIP_MOUNTS = ("net", "autofs")
 BOOT_DELAY = 40  # seconds after start-up, so the network is up
+E2 = "/etc/enigma2"
 
 # Hiding locked channels: services get enigma2's "don't show" flag, so they
 # disappear from the All, Satellites and Provider lists. Only services hidden
 # by Luma TV are listed in HIDDEN_LIST, so switching it off restores exactly those.
-LAMEDB = "/etc/enigma2/lamedb"
-HIDDEN_LIST = "/etc/enigma2/lumatv_hidden"
+LAMEDB = os.path.join(E2, "lamedb")
+HIDDEN_LIST = os.path.join(E2, "lumatv_hidden")
 FREE_LIST = os.path.join(PLUGIN_DIR, "free_channels.txt")  # checked free on this dish
 DONT_SHOW = 2
 TV_TYPES = (1, 17, 22, 25, 31, 134, 195, 211)
 # Pay platforms on Hot Bird that don't always mark their channels as encrypted.
-PAY_PROVIDERS = ("polsat", "canal+", "nc+", "skyitalia", "sky italia", "nova", "orange", "m7 group", "upc", "tvn")
+PAY_PROVIDERS = ("polsat", "canal+", "nc+", "skyitalia", "sky italia", "nova", "orange", "m7 group", "upc", "tvn",
+	"kabelio", "warner bros", "discovery")
+
+BOUQUET_REF = '1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "%s" ORDER BY bouquet'
+HINT = "OK  select        EXIT  back"
 
 config.plugins.lumatv = ConfigSubsection()
 config.plugins.lumatv.check_on_start = ConfigYesNo(default=True)
 config.plugins.lumatv.skipped = ConfigText(default="", fixed_size=False)
 config.plugins.lumatv.hide_locked = ConfigYesNo(default=True)
 config.plugins.lumatv.lock_icons_set = ConfigYesNo(default=False)
+config.plugins.lumatv.home_menu = ConfigYesNo(default=True)
+config.plugins.lumatv.channel_buttons = ConfigYesNo(default=True)
+config.plugins.lumatv.catalog_hash = ConfigText(default="", fixed_size=False)
 
 
 # ---------------------------------------------------------------- helpers
@@ -195,15 +214,30 @@ def _read_lines(path):
 		return []
 
 
-def _write_lines(path, lines):
-	with open(path, "w") as f:
-		f.write("\n".join(lines) + ("\n" if lines else ""))
+def _b(text):
+	return text if isinstance(text, bytes) else text.encode("utf-8")
 
+
+def _write_lines(path, lines):
+	data = b"\n".join(_b(line) for line in lines) + (b"\n" if lines else b"")
+	with open(path, "wb") as f:
+		f.write(data)
+
+
+def _refresh_lists():
+	try:
+		from Components.ServiceList import refreshServiceList
+		refreshServiceList()
+	except Exception:
+		pass
+
+
+# ---------------------------------------------------------------- locked channels
 
 def read_services():
 	"""(sref, name, provider, has_ca, flags, type) for every service in lamedb."""
-	with open(LAMEDB) as f:
-		lines = f.read().split("\n")
+	with open(LAMEDB, "rb") as f:
+		lines = f.read().decode("utf-8", "replace").split("\n")
 	try:
 		i = lines.index("services") + 1
 	except ValueError:
@@ -216,11 +250,10 @@ def read_services():
 			sid, ns, tsid, onid, stype = int(ids[0], 16), int(ids[1], 16), int(ids[2], 16), int(ids[3], 16), int(ids[4])
 		except (IndexError, ValueError):
 			continue
-		fields = meta.split(",")
 		provider = ""
 		flags = 0
 		has_ca = False
-		for field in fields:
+		for field in meta.split(","):
 			if field.startswith("p:"):
 				provider = field[2:]
 			elif field.startswith("f:"):
@@ -270,11 +303,7 @@ def apply_hiding(hide):
 	_write_lines(HIDDEN_LIST, sorted(target))
 	if ours != target:
 		db.saveServicelist()
-		try:
-			from Components.ServiceList import refreshServiceList
-			refreshServiceList()
-		except Exception:
-			pass
+		_refresh_lists()
 	return len(target)
 
 
@@ -292,7 +321,399 @@ def show_lock_icons():
 	_save(config.plugins.lumatv.lock_icons_set)
 
 
-# ---------------------------------------------------------------- dialogs
+# ---------------------------------------------------------------- countries
+
+def load_catalog():
+	try:
+		with open(CATALOG, "rb") as f:
+			return json.loads(f.read().decode("utf-8"))
+	except (IOError, OSError, ValueError):
+		return {"countries": []}
+
+
+def country_file(cc):
+	return "userbouquet.luma_%s.tv" % cc
+
+
+def category_file(cc, cat):
+	return "subbouquet.luma_%s_%s.tv" % (cc, cat)
+
+
+def country_categories(country):
+	"""The country's categories with an "All channels" list first."""
+	everything = []
+	seen = set()
+	for cat in country.get("categories", []):
+		for name, sref in cat.get("channels", []):
+			if sref not in seen:
+				seen.add(sref)
+				everything.append([name, sref])
+	cats = [{"id": "all", "name": "All channels", "icon": "all", "channels": everything}]
+	return cats + [c for c in country.get("categories", []) if c.get("channels")]
+
+
+def write_bouquets(catalog):
+	"""Write a channel list per country (with a sub-list per category) and put them first in bouquets.tv."""
+	written = set()
+	tops = []
+	for country in catalog.get("countries", []):
+		cc = country["id"]
+		top = [b"#NAME " + _b(country["name"])]
+		for cat in country_categories(country):
+			name = category_file(cc, cat["id"])
+			lines = [b"#NAME " + _b(cat["name"])]
+			lines += [b"#SERVICE " + _b(sref) for _name, sref in cat["channels"]]
+			_write_lines(os.path.join(E2, name), lines)
+			written.add(name)
+			top.append(_b("#SERVICE " + BOUQUET_REF % name))
+		_write_lines(os.path.join(E2, country_file(cc)), top)
+		written.add(country_file(cc))
+		tops.append(_b("#SERVICE " + BOUQUET_REF % country_file(cc)))
+	path = os.path.join(E2, "bouquets.tv")
+	old = []
+	if os.path.exists(path):
+		with open(path, "rb") as f:
+			old = f.read().split(b"\n")
+	keep = [line.rstrip(b"\r") for line in old if line.strip() and b".luma_" not in line]
+	header = keep.pop(0) if keep and keep[0].startswith(b"#NAME") else b"#NAME User - bouquets (TV)"
+	_write_lines(path, [header] + tops + keep)
+	for name in os.listdir(E2):
+		if (name.startswith("userbouquet.luma_") or name.startswith("subbouquet.luma_")) and name not in written:
+			try:
+				os.remove(os.path.join(E2, name))
+			except OSError:
+				pass
+	eDVBDB.getInstance().reloadBouquets()
+	_refresh_lists()
+
+
+def ensure_bouquets(force=False):
+	catalog = load_catalog()
+	digest = hashlib.sha256(json.dumps(catalog, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+	missing = any(not os.path.exists(os.path.join(E2, country_file(c["id"]))) for c in catalog.get("countries", []))
+	if force or missing or digest != config.plugins.lumatv.catalog_hash.value:
+		write_bouquets(catalog)
+		config.plugins.lumatv.catalog_hash.value = digest
+		_save(config.plugins.lumatv.catalog_hash)
+		return True
+	return False
+
+
+# ---------------------------------------------------------------- screens
+
+_icons = {}
+
+
+def icon(name):
+	if not name:
+		return None
+	if name not in _icons:
+		path = os.path.join(ICON_DIR, name + ".png")
+		_icons[name] = LoadPixmap(path) if os.path.exists(path) else None
+	return _icons[name]
+
+
+class LumaList(Screen):
+	"""One list screen for every Luma TV menu: rows of (label, value, icon, key)."""
+	skin = """
+	<screen name="LumaList" position="center,center" size="1000,760" title="Luma TV">
+		<widget source="list" render="Listbox" position="20,20" size="960,650" scrollbarMode="showOnDemand">
+			<convert type="TemplatedMultiContent">
+				{"template": [
+					MultiContentEntryPixmapAlphaBlend(pos = (10,11), size = (72,48), png = 2),
+					MultiContentEntryText(pos = (100,0), size = (540,70), flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0),
+					MultiContentEntryText(pos = (640,0), size = (300,70), flags = RT_HALIGN_RIGHT|RT_VALIGN_CENTER, text = 1)
+				],
+				"fonts": [gFont("Regular",32)],
+				"itemHeight": 70
+				}
+			</convert>
+		</widget>
+		<widget source="hint" render="Label" position="20,690" size="960,50" font="Regular;28" halign="left" valign="center"/>
+	</screen>"""
+
+	def __init__(self, session, title, build, select, hint=HINT, menu=None):
+		Screen.__init__(self, session)
+		self.skinName = ["LumaList"]
+		self.build = build
+		self.select = select
+		self.menu_action = menu
+		self["list"] = List([])
+		self["hint"] = StaticText(hint)
+		actions = {"ok": self.ok, "cancel": self.close}
+		contexts = ["OkCancelActions"]
+		if menu:
+			contexts.append("MenuActions")
+			actions["menu"] = self.menu
+		self["actions"] = ActionMap(contexts, actions, -1)
+		self.setTitle(title)
+		self.refresh()
+
+	def refresh(self):
+		index = self["list"].getIndex() if self["list"].list else 0
+		rows = [(label, value or "", icon(iconname), key) for label, value, iconname, key in self.build()]
+		self["list"].setList(rows)
+		if rows:
+			self["list"].setIndex(min(index, len(rows) - 1))
+
+	def ok(self):
+		current = self["list"].getCurrent()
+		if current:
+			self.select(self, current[3])
+
+	def menu(self):
+		self.finish(self.menu_action)
+
+	def open_child(self, title, build, select, hint=HINT):
+		self.session.openWithCallback(self.child_closed, LumaList, title, build, select, hint)
+
+	def child_closed(self, result=None):
+		if isinstance(result, tuple) and result and result[0] == "done":
+			self.close(result)
+		else:
+			self.refresh()
+
+	def finish(self, action=None):
+		"""Close every Luma menu down to live TV (or the channel list), then run action."""
+		self.close(("done", action))
+
+
+def _after_close(result=None):
+	"""Callback of the first Luma menu: runs the chosen action once all menus have closed."""
+	if isinstance(result, tuple) and len(result) == 2 and result[0] == "done" and result[1]:
+		try:
+			result[1]()
+		except Exception as e:
+			print("[LumaTV] action failed:", e)
+
+
+def open_root(session, title, build, select, hint=HINT, menu=None):
+	session.openWithCallback(_after_close, LumaList, title, build, select, hint, menu)
+
+
+def _infobar():
+	from Screens.InfoBar import InfoBar
+	return InfoBar.instance
+
+
+def show_in_list(session, csel, target):
+	"""Point the channel list at a country/category (or All / Favourites) and show it."""
+	opened_here = csel is None
+	if csel is None:
+		csel = _infobar().servicelist
+	try:
+		if target == "all":
+			csel.showAllServices()
+		elif target == "fav":
+			csel.clearPath()
+			if hasattr(csel, "recallBouquetMode"):
+				csel.recallBouquetMode()
+			csel.enterPath(csel.bouquet_root)
+		else:
+			cc, cat = target
+			csel.clearPath()
+			if hasattr(csel, "recallBouquetMode"):
+				csel.recallBouquetMode()
+			csel.enterPath(csel.bouquet_root)
+			csel.enterPath(eServiceReference(BOUQUET_REF % country_file(cc)))
+			csel.enterPath(eServiceReference(BOUQUET_REF % category_file(cc, cat)))
+	except Exception as e:
+		print("[LumaTV] couldn't open that list:", e)
+	if opened_here:
+		session.execDialog(csel)
+
+
+def open_countries(session, csel=None, parent=None):
+	catalog = load_catalog()
+
+	def build():
+		rows = []
+		for country in catalog.get("countries", []):
+			count = len(country_categories(country)[0]["channels"])
+			rows.append((country["name"], "%d channels" % count, "flag_" + country.get("flag", ""), ("country", country)))
+		rows.append(("All channels", "", "all", ("all", None)))
+		rows.append(("Favourites", "", "star", ("fav", None)))
+		return rows
+
+	def select(screen, key):
+		kind, country = key
+		if kind == "all":
+			screen.finish(lambda: show_in_list(session, csel, "all"))
+		elif kind == "fav":
+			screen.finish(lambda: show_in_list(session, csel, "fav"))
+		else:
+			open_categories(screen, session, csel, country)
+
+	if parent:
+		parent.open_child("Countries", build, select)
+	else:
+		open_root(session, "Countries", build, select)
+
+
+def open_categories(parent, session, csel, country):
+	cc = country["id"]
+
+	def build():
+		return [(cat["name"], "%d" % len(cat["channels"]), cat.get("icon", "tv"), cat["id"]) for cat in country_categories(country)]
+
+	def select(screen, cat):
+		screen.finish(lambda: show_in_list(session, csel, (cc, cat)))
+
+	parent.open_child(country["name"], build, select)
+
+
+def open_home(session, all_settings):
+	def build():
+		return [
+			("Channels", "", "tv", "channels"),
+			("TV guide", "", "guide", "guide"),
+			("Recordings", "", "rec", "recordings"),
+			("Timers", "", "timer", "timers"),
+			("Luma TV settings", "", "luma", "luma"),
+			("All settings", "", "gear", "settings"),
+			("Standby / restart", "", "power", "power"),
+		]
+
+	def select(screen, key):
+		infobar = _infobar()
+		if key == "channels":
+			open_countries(session, parent=screen)
+		elif key == "guide":
+			def guide():
+				for name in ("openMultiServiceEPG", "showDefaultEPG", "openEventView"):
+					if hasattr(infobar, name):
+						getattr(infobar, name)()
+						return
+			screen.finish(guide)
+		elif key == "recordings":
+			screen.finish(lambda: infobar.showMovies())
+		elif key == "timers":
+			from Screens.TimerEdit import TimerEditList
+			session.open(TimerEditList)
+		elif key == "luma":
+			open_settings(session, parent=screen)
+		elif key == "settings":
+			screen.finish(all_settings)
+		elif key == "power":
+			open_power(session, screen)
+
+	open_root(session, "Home", build, select, "OK  select        EXIT  back        MENU  all settings", all_settings)
+
+
+def open_power(session, parent):
+	def build():
+		return [
+			("Standby", "", "power", "standby"),
+			("Restart the TV interface", "", "refresh", "gui"),
+			("Restart the box", "", "refresh", "reboot"),
+		]
+
+	def select(screen, key):
+		from Screens.Standby import Standby, TryQuitMainloop
+		if key == "standby":
+			screen.finish(lambda: session.open(Standby))
+		elif key == "gui":
+			session.open(TryQuitMainloop, 3)
+		elif key == "reboot":
+			session.open(TryQuitMainloop, 2)
+
+	parent.open_child("Standby / restart", build, select)
+
+
+def _on_off(value):
+	return "On" if value else "Off"
+
+
+def open_settings(session, parent=None):
+	updater = _get_updater(session)
+
+	def build():
+		return [
+			("Channels", "", "tv", "channels"),
+			("Updates", "version %s" % installed_version(), "update", "updates"),
+			("About", "", "info", "about"),
+		]
+
+	def select(screen, key):
+		if key == "channels":
+			open_channel_settings(session, screen)
+		elif key == "updates":
+			open_update_settings(session, screen, updater)
+		elif key == "about":
+			session.open(MessageBox, "%s %s\n\nA modern TV-style interface for OpenPLi.\nUpdates come from github.com/%s" % (NAME, installed_version(), REPO), MessageBox.TYPE_INFO)
+
+	if parent:
+		parent.open_child("Luma TV settings", build, select)
+	else:
+		open_root(session, "Luma TV settings", build, select)
+
+
+def open_channel_settings(session, parent):
+	lc = config.plugins.lumatv
+
+	def build():
+		return [
+			("Hide paid channels", _on_off(lc.hide_locked.value), "lock", "hide"),
+			("Countries and categories", "", "globe", "countries"),
+			("Colour buttons in channel list", _on_off(lc.channel_buttons.value), "buttons", "buttons"),
+			("Home menu on MENU button", _on_off(lc.home_menu.value), "home", "home"),
+			("Rebuild country lists", "", "refresh", "rebuild"),
+		]
+
+	def select(screen, key):
+		if key == "hide":
+			lc.hide_locked.value = not lc.hide_locked.value
+			_save(lc.hide_locked)
+			try:
+				count = apply_hiding(lc.hide_locked.value)
+				text = ("%d paid channels are now hidden." % count) if lc.hide_locked.value else "All channels are showing again. Paid ones have a padlock next to them."
+			except Exception as e:
+				text = "Couldn't change the channel lists.\n\n%s" % e
+			session.open(MessageBox, text, MessageBox.TYPE_INFO, timeout=6)
+			screen.refresh()
+		elif key == "countries":
+			open_countries(session, parent=screen)
+		elif key in ("buttons", "home"):
+			setting = lc.channel_buttons if key == "buttons" else lc.home_menu
+			setting.value = not setting.value
+			_save(setting)
+			screen.refresh()
+			session.open(MessageBox, "This changes after the TV interface restarts.", MessageBox.TYPE_INFO, timeout=5)
+		elif key == "rebuild":
+			try:
+				ensure_bouquets(force=True)
+				text = "The country lists have been rebuilt."
+			except Exception as e:
+				text = "Couldn't rebuild the lists.\n\n%s" % e
+			session.open(MessageBox, text, MessageBox.TYPE_INFO, timeout=5)
+
+	parent.open_child("Channels", build, select)
+
+
+def open_update_settings(session, parent, updater):
+	lc = config.plugins.lumatv
+
+	def build():
+		return [
+			("Check for updates now", "", "update", "github"),
+			("Update from USB stick", "", "usb", "usb"),
+			("Ask about updates at start-up", _on_off(lc.check_on_start.value), "bell", "ask"),
+		]
+
+	def select(screen, key):
+		if key == "github":
+			updater.check(silent=False)
+		elif key == "usb":
+			updater.usb()
+		elif key == "ask":
+			lc.check_on_start.value = not lc.check_on_start.value
+			_save(lc.check_on_start)
+			screen.refresh()
+
+	parent.open_child("Updates", build, select)
+
+
+# ---------------------------------------------------------------- updater dialogs
 
 class Updater(object):
 	def __init__(self, session):
@@ -377,50 +798,104 @@ class Updater(object):
 			from Screens.Standby import TryQuitMainloop
 			self.session.open(TryQuitMainloop, 3)
 
-	def menu(self):
-		on = config.plugins.lumatv.check_on_start.value
-		hide = config.plugins.lumatv.hide_locked.value
-		choices = [
-			("Hide locked (paid) channels: %s" % ("On" if hide else "Off"), "hide"),
-			("Check GitHub for updates now", "github"),
-			("Update from USB stick", "usb"),
-			("Ask about updates when the box starts: %s" % ("On" if on else "Off"), "toggle"),
-		]
-		self.session.openWithCallback(self.menu_choice, ChoiceBox, title="%s - version %s" % (NAME, installed_version()), list=choices)
-
-	def menu_choice(self, choice):
-		if not choice:
-			return
-		key = choice[1]
-		if key == "github":
-			self.check(silent=False)
-		elif key == "usb":
-			self.usb()
-		elif key == "toggle":
-			setting = config.plugins.lumatv.check_on_start
-			setting.value = not setting.value
-			_save(setting)
-			self.menu()
-		elif key == "hide":
-			setting = config.plugins.lumatv.hide_locked
-			setting.value = not setting.value
-			_save(setting)
-			try:
-				count = apply_hiding(setting.value)
-			except Exception as e:
-				self.session.open(MessageBox, "Couldn't change the channel lists.\n\n%s" % e, MessageBox.TYPE_ERROR)
-				return
-			if setting.value:
-				text = "%d locked channels are now hidden from the channel lists." % count
-			else:
-				text = "All channels are showing again. Locked ones have a padlock next to them."
-			self.session.openWithCallback(lambda answer: self.menu(), MessageBox, text, MessageBox.TYPE_INFO, timeout=6)
-
-
-# ---------------------------------------------------------------- hooks
 
 _updater = None
 
+
+def _get_updater(session):
+	global _updater
+	if _updater is None:
+		_updater = Updater(session)
+	_updater.session = session
+	return _updater
+
+
+# ---------------------------------------------------------------- channel list buttons and home menu
+
+def _paid_label():
+	return "Show paid" if config.plugins.lumatv.hide_locked.value else "Hide paid"
+
+
+def _csel_key(csel, key):
+	"""Colour buttons in the channel list. Returning 0 lets the normal button action run."""
+	if not config.plugins.lumatv.channel_buttons.value:
+		return 0
+	if getattr(csel, "movemode", False) or getattr(csel, "bouquet_mark_edit", 0):
+		return 0  # editing a list: keep the normal buttons
+	try:
+		if key == "red":
+			open_countries(csel.session, csel=csel)
+		elif key == "green":
+			csel.showAllServices()
+		elif key == "yellow":
+			setting = config.plugins.lumatv.hide_locked
+			setting.value = not setting.value
+			_save(setting)
+			apply_hiding(setting.value)
+			csel["key_yellow"].setText(_paid_label())
+			csel.setRoot(csel.getRoot())
+		elif key == "blue":
+			show_in_list(csel.session, csel, "fav")
+	except Exception as e:
+		print("[LumaTV] channel list button failed:", e)
+		return 0
+	return None
+
+
+def _patch_channel_selection():
+	from Screens.ChannelSelection import ChannelSelection
+	if getattr(ChannelSelection, "_luma_patched", False):
+		return
+	original_init = ChannelSelection.__init__
+
+	def init(self, *args, **kwargs):
+		original_init(self, *args, **kwargs)
+		try:
+			if config.plugins.lumatv.channel_buttons.value:
+				self["key_red"].setText("Countries")
+				self["key_green"].setText("All")
+				self["key_yellow"].setText(_paid_label())
+				self["key_blue"].setText("Favourites")
+			self["LumaColourActions"] = ActionMap(["ColorActions"], {
+				"red": lambda: _csel_key(self, "red"),
+				"green": lambda: _csel_key(self, "green"),
+				"yellow": lambda: _csel_key(self, "yellow"),
+				"blue": lambda: _csel_key(self, "blue"),
+			}, -3)
+		except Exception as e:
+			print("[LumaTV] channel list buttons not added:", e)
+
+	ChannelSelection.__init__ = init
+	ChannelSelection._luma_patched = True
+
+
+def _patch_main_menu():
+	from Screens.InfoBarGenerics import InfoBarMenu
+	if getattr(InfoBarMenu, "_luma_patched", False):
+		return
+	original = InfoBarMenu.mainMenu
+
+	def mainMenu(self):
+		if config.plugins.lumatv.home_menu.value:
+			try:
+				open_home(self.session, lambda: original(self))
+				return
+			except Exception as e:
+				print("[LumaTV] home menu failed, using the normal menu:", e)
+		original(self)
+
+	InfoBarMenu.mainMenu = mainMenu
+	InfoBarMenu._luma_patched = True
+
+
+for _patch in (_patch_channel_selection, _patch_main_menu):
+	try:
+		_patch()
+	except Exception as e:
+		print("[LumaTV] couldn't add", _patch.__name__, e)
+
+
+# ---------------------------------------------------------------- hooks
 
 def _boot_check():
 	if _updater is None or not config.plugins.lumatv.check_on_start.value:
@@ -436,28 +911,27 @@ def _boot_check():
 
 
 def _boot_channels():
+	for name, task in (("lock icons", show_lock_icons), ("country lists", ensure_bouquets)):
+		try:
+			task()
+		except Exception as e:
+			print("[LumaTV] %s failed:" % name, e)
 	try:
-		show_lock_icons()
 		if config.plugins.lumatv.hide_locked.value:
-			print("[LumaTV] hidden locked channels:", apply_hiding(True))
+			print("[LumaTV] hidden paid channels:", apply_hiding(True))
 	except Exception as e:
-		print("[LumaTV] couldn't hide locked channels:", e)
+		print("[LumaTV] couldn't hide paid channels:", e)
 
 
 def sessionstart(reason, session=None, **kwargs):
-	global _updater
 	if reason == 0 and session is not None:
-		_updater = Updater(session)
+		_get_updater(session)
 		reactor.callLater(8, _boot_channels)
 		reactor.callLater(BOOT_DELAY, _boot_check)
 
 
 def open_menu(session, **kwargs):
-	global _updater
-	if _updater is None:
-		_updater = Updater(session)
-	_updater.session = session
-	_updater.menu()
+	open_settings(session)
 
 
 def menu_hook(menuid, **kwargs):
@@ -467,7 +941,7 @@ def menu_hook(menuid, **kwargs):
 
 
 def Plugins(**kwargs):
-	description = "Luma TV updates (GitHub or USB stick)"
+	description = "Luma TV: channels, updates and settings"
 	return [
 		PluginDescriptor(where=PluginDescriptor.WHERE_SESSIONSTART, fnc=sessionstart),
 		PluginDescriptor(name=NAME, description=description, where=PluginDescriptor.WHERE_MENU, fnc=menu_hook),

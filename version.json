@@ -1,12 +1,207 @@
 {
   "name": "Luma TV",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "date": "2026-11-29",
-  "notes": "Hides locked (paid) channels, which you can switch in Menu > Setup > Luma TV. Locked channels say LOCKED on the banner, and the HbbTV badge is gone.",
-  "package": "releases/lumatv_1.1.0_all.ipk",
+  "notes": "Countries with flags and categories (Polska, English). A simple Home menu on the MENU button. Channel list buttons: Red Countries, Green All, Yellow show/hide paid, Blue Favourites.",
+  "package": "releases/lumatv_1.2.0_all.ipk",
   "files": [
-    {"src": "skin/skin.xml", "dest": "skin.xml", "base": "skin", "sha256": "a45937df38d312ca4e7e76d7131ec90a25d2a80e2fe0c2986ca3d6eaa066f5c5"},
-    {"src": "plugin/plugin.py", "dest": "plugin.py", "base": "plugin", "sha256": "497765fc68ec1f3aa9e415ec2adff6b6571ea9186bc4378610741a25c7180040"},
-    {"src": "plugin/free_channels.txt", "dest": "free_channels.txt", "base": "plugin", "sha256": "bdf569d9a57d564134f7596e58c17707fabba25cf6b9759917040825e47ecee9"}
+    {
+      "src": "skin/skin.xml",
+      "dest": "skin.xml",
+      "base": "skin",
+      "sha256": "49c996b3e49ba637759f5c2b74d61dd63d870bc12bf279dd7c9d5f5976012b03"
+    },
+    {
+      "src": "skin/menu/sel_item_wide.png",
+      "dest": "menu/sel_item_wide.png",
+      "base": "skin",
+      "sha256": "9ed5fe7775d9b358c0ad030441932ca757c1e483053a23b76c161d3abec6d22b"
+    },
+    {
+      "src": "plugin/plugin.py",
+      "dest": "plugin.py",
+      "base": "plugin",
+      "sha256": "cea8e8d64e074d6c0ebc0a741909a487ac97fdb232ebf77870c20eb492858552"
+    },
+    {
+      "src": "plugin/catalog.json",
+      "dest": "catalog.json",
+      "base": "plugin",
+      "sha256": "61f019dec01bc5f17d3254d3ab232e207f7d81c7250ec33ff4e1ff2888f6bf79"
+    },
+    {
+      "src": "plugin/free_channels.txt",
+      "dest": "free_channels.txt",
+      "base": "plugin",
+      "sha256": "0f4b9890cc80f6e4aabc8fa712a6443f2c7c877301b6b2ec396cbc9a27e66b86"
+    },
+    {
+      "src": "plugin/icons/all.png",
+      "dest": "icons/all.png",
+      "base": "plugin",
+      "sha256": "107b50b821fc8b0cdb204190354fe48a75e8734e434aedd85f48f3ff39e50eea"
+    },
+    {
+      "src": "plugin/icons/bell.png",
+      "dest": "icons/bell.png",
+      "base": "plugin",
+      "sha256": "cbbd210e0892c4e9530fe211affde6269e57d36662f1f8d960a6868d55903cd9"
+    },
+    {
+      "src": "plugin/icons/buttons.png",
+      "dest": "icons/buttons.png",
+      "base": "plugin",
+      "sha256": "f52796226af19029f3954195ef47aeb09b6f3f038b8960c2e2b7b19df6284851"
+    },
+    {
+      "src": "plugin/icons/docs.png",
+      "dest": "icons/docs.png",
+      "base": "plugin",
+      "sha256": "dc8c42e73b4ba2af24a8b35b789aa2b5e4f0cbfbc01a3e2996bb44ce6559d348"
+    },
+    {
+      "src": "plugin/icons/film.png",
+      "dest": "icons/film.png",
+      "base": "plugin",
+      "sha256": "6b49742c458364022363f0a8e9c168781e3a5606a3d5f94e16a0affe75f57bf1"
+    },
+    {
+      "src": "plugin/icons/flag_gb.png",
+      "dest": "icons/flag_gb.png",
+      "base": "plugin",
+      "sha256": "605e81d47678fbbbd4ae36c651a6e628345019db5b5e7eccc4dd6d941b9a026b"
+    },
+    {
+      "src": "plugin/icons/flag_pl.png",
+      "dest": "icons/flag_pl.png",
+      "base": "plugin",
+      "sha256": "f23c9b38c7d7cc3d2653a2d7c487fcdf39f1efcc6412244c6c76aba497576421"
+    },
+    {
+      "src": "plugin/icons/gear.png",
+      "dest": "icons/gear.png",
+      "base": "plugin",
+      "sha256": "e4a1cdd07f00c46adf58590021a8c5f16697a746bdc5acfccd880db0044a67bd"
+    },
+    {
+      "src": "plugin/icons/globe.png",
+      "dest": "icons/globe.png",
+      "base": "plugin",
+      "sha256": "9d24e624eb20b58cfb9830e2717fee3f24b799e50a1ec070644fb5096a132e9c"
+    },
+    {
+      "src": "plugin/icons/guide.png",
+      "dest": "icons/guide.png",
+      "base": "plugin",
+      "sha256": "83ce0e4d8d58654f6a46d10076cbce9d92c3dc42b259fcf45f8c2a6042205a71"
+    },
+    {
+      "src": "plugin/icons/home.png",
+      "dest": "icons/home.png",
+      "base": "plugin",
+      "sha256": "8ebd6d40ab30320b4646ca597c83cc2ae302014df139cdcbfa47781897cf5385"
+    },
+    {
+      "src": "plugin/icons/info.png",
+      "dest": "icons/info.png",
+      "base": "plugin",
+      "sha256": "ef740093f95d9c253dd8bcdea975b03394a8787e2aeb932c30af8b15b1dc2682"
+    },
+    {
+      "src": "plugin/icons/kids.png",
+      "dest": "icons/kids.png",
+      "base": "plugin",
+      "sha256": "e29b32814a31fbe1e89c2dc6a10a8a98da314712c2e3293e71dbdfa67e391d3c"
+    },
+    {
+      "src": "plugin/icons/lock.png",
+      "dest": "icons/lock.png",
+      "base": "plugin",
+      "sha256": "c7998713fd54c66c111852515d82bc63b84ddff54f2936d5df6577ce02f2c296"
+    },
+    {
+      "src": "plugin/icons/luma.png",
+      "dest": "icons/luma.png",
+      "base": "plugin",
+      "sha256": "2ed6690458a580e90568252d3f5638441242cb3ee1d79e312b8d76df13284ee8"
+    },
+    {
+      "src": "plugin/icons/more.png",
+      "dest": "icons/more.png",
+      "base": "plugin",
+      "sha256": "a575379b3eece02e8a005e25a6280dfa727b1f91203fecaa51f9878dfa7f40ad"
+    },
+    {
+      "src": "plugin/icons/music.png",
+      "dest": "icons/music.png",
+      "base": "plugin",
+      "sha256": "d38e4c8ef2555ce9a4dd68b0cf592269de6c7c3e03e3bd59a598e7daa85f14b6"
+    },
+    {
+      "src": "plugin/icons/news.png",
+      "dest": "icons/news.png",
+      "base": "plugin",
+      "sha256": "5623c882e1703c1a72aa66a85a776db54ca8f4d3806ea767a7d4eac70c446fac"
+    },
+    {
+      "src": "plugin/icons/power.png",
+      "dest": "icons/power.png",
+      "base": "plugin",
+      "sha256": "37e7b0fe98c1c4bab238eba112cc0cd809c9032d5f859f3826303c153ace44b6"
+    },
+    {
+      "src": "plugin/icons/rec.png",
+      "dest": "icons/rec.png",
+      "base": "plugin",
+      "sha256": "2542eeb490dfc8b94ec032b9ac0e04ca756462cc9324fdaa17675db8957f9bcd"
+    },
+    {
+      "src": "plugin/icons/refresh.png",
+      "dest": "icons/refresh.png",
+      "base": "plugin",
+      "sha256": "1869df03f96c46244e1527fa41495eb8cc44ac09cdefabf224ccdd7c051bc826"
+    },
+    {
+      "src": "plugin/icons/shop.png",
+      "dest": "icons/shop.png",
+      "base": "plugin",
+      "sha256": "3c085e1d241ea8e7d04360233a0b7af0fdb2c7f53844a99c481e20135d17674a"
+    },
+    {
+      "src": "plugin/icons/sport.png",
+      "dest": "icons/sport.png",
+      "base": "plugin",
+      "sha256": "55c6bee9994acd1a94b8c2a05232e353c9b9c9085abb0cf716f65d9e44ee84c0"
+    },
+    {
+      "src": "plugin/icons/star.png",
+      "dest": "icons/star.png",
+      "base": "plugin",
+      "sha256": "bb9e6620f4924dd3773d68dd46e994b4b22134ab602af0e341fddd4c0e2b106f"
+    },
+    {
+      "src": "plugin/icons/timer.png",
+      "dest": "icons/timer.png",
+      "base": "plugin",
+      "sha256": "5baf69760766833ab7f1012188f42f1546aae15522e6ca451823023d3a991bfe"
+    },
+    {
+      "src": "plugin/icons/tv.png",
+      "dest": "icons/tv.png",
+      "base": "plugin",
+      "sha256": "98df399c5f36cb96637af9101158ac6b814723477431fd13d223649889d256b3"
+    },
+    {
+      "src": "plugin/icons/update.png",
+      "dest": "icons/update.png",
+      "base": "plugin",
+      "sha256": "1869df03f96c46244e1527fa41495eb8cc44ac09cdefabf224ccdd7c051bc826"
+    },
+    {
+      "src": "plugin/icons/usb.png",
+      "dest": "icons/usb.png",
+      "base": "plugin",
+      "sha256": "90dba8851eef104ec987ca53f2c9667f2beae23f9c4905141d03414c47245085"
+    }
   ]
 }

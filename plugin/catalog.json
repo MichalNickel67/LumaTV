@@ -1,0 +1,63 @@
+{
+  "note": "Countries and categories for the Luma TV channel lists. Every channel here was checked as free on the Hot Bird 13E dish.",
+  "countries": [
+    {"id": "pl", "name": "Polska", "flag": "pl", "categories": [
+      {"id": "main", "name": "Main channels", "icon": "tv", "channels": [
+        ["TVP Polonia", "1:0:1:4239:2F44:13E:820000:0:0:0:"],
+        ["Polonia 1", "1:0:1:423C:3DB8:13E:820000:0:0:0:"],
+        ["TELE 5", "1:0:1:423B:3DB8:13E:820000:0:0:0:"],
+        ["Dla Ciebie TV", "1:0:19:4232:2F44:13E:820000:0:0:0:"]]},
+      {"id": "news", "name": "News", "icon": "news", "channels": [
+        ["TVP INFO HD", "1:0:1:1139:2AF8:13E:820000:0:0:0:"],
+        ["TVP World", "1:0:1:423A:2F44:13E:820000:0:0:0:"],
+        ["Zero", "1:0:1:290B:1EDC:71:820000:0:0:0:"],
+        ["Newsmax Polska", "1:0:1:1C8A:1CE8:71:820000:0:0:0:"]]},
+      {"id": "sport", "name": "Sport", "icon": "sport", "channels": [
+        ["Polsat Sport HD", "1:0:1:C1E:1E78:71:820000:0:0:0:"]]},
+      {"id": "docs", "name": "Documentaries", "icon": "docs", "channels": [
+        ["TVP Historia", "1:0:1:3D67:2C88:13E:820000:0:0:0:"],
+        ["Marco Polo", "1:0:1:424B:3DB8:13E:820000:0:0:0:"]]},
+      {"id": "kids", "name": "Kids", "icon": "kids", "channels": [
+        ["TVP ABC", "1:0:1:3D5F:2C88:13E:820000:0:0:0:"],
+        ["4Fun Kids", "1:0:1:428E:2BC0:13E:820000:0:0:0:"]]},
+      {"id": "music", "name": "Music", "icon": "music", "channels": [
+        ["4Fun.TV", "1:0:1:428D:2BC0:13E:820000:0:0:0:"],
+        ["4Fun Dance", "1:0:1:428F:2BC0:13E:820000:0:0:0:"],
+        ["Stars.TV", "1:0:1:427F:2BC0:13E:820000:0:0:0:"]]},
+      {"id": "shop", "name": "Shopping", "icon": "shop", "channels": [
+        ["TV Okazje", "1:0:1:1C8D:1CE8:71:820000:0:0:0:"]]}
+    ]},
+    {"id": "en", "name": "English", "flag": "gb", "categories": [
+      {"id": "news", "name": "News", "icon": "news", "channels": [
+        ["BBC News", "1:0:1:3330:1388:13E:820000:0:0:0:"],
+        ["Al Jazeera English", "1:0:19:1C8A:332C:13E:820000:0:0:0:"],
+        ["DW English", "1:0:1:332D:1388:13E:820000:0:0:0:"],
+        ["France 24 English", "1:0:19:328:3BC4:13E:820000:0:0:0:"],
+        ["TRT World", "1:0:1:323:3BC4:13E:820000:0:0:0:"],
+        ["Euronews English", "1:0:16:233E:2328:13E:820000:0:0:0:"],
+        ["TVP World", "1:0:1:423A:2F44:13E:820000:0:0:0:"],
+        ["NHK World-Japan", "1:0:19:215:384:13E:820000:0:0:0:"],
+        ["CGTN", "1:0:1:368:3C28:13E:820000:0:0:0:"],
+        ["Arirang", "1:0:1:3332:1388:13E:820000:0:0:0:"],
+        ["KBS World", "1:0:1:1325:33F4:13E:820000:0:0:0:"]]},
+      {"id": "business", "name": "Business", "icon": "guide", "channels": [
+        ["CNBC", "1:0:1:1326:33F4:13E:820000:0:0:0:"],
+        ["Bloomberg", "1:0:1:1C86:332C:13E:820000:0:0:0:"]]},
+      {"id": "sport", "name": "Sport and fights", "icon": "sport", "channels": [
+        ["Bare Knuckle FC", "1:0:1:2C4:14B4:13E:820000:0:0:0:"],
+        ["Sports First", "1:0:1:2C3:14B4:13E:820000:0:0:0:"],
+        ["Cricket Gold", "1:0:1:2BF:14B4:13E:820000:0:0:0:"],
+        ["World Poker Tour", "1:0:1:2BD:14B4:13E:820000:0:0:0:"]]},
+      {"id": "outdoors", "name": "Outdoors and documentaries", "icon": "docs", "channels": [
+        ["CGTN Documentary", "1:0:1:369:3C28:13E:820000:0:0:0:"],
+        ["Outdoor Channel", "1:0:1:2BE:14B4:13E:820000:0:0:0:"],
+        ["WildTV", "1:0:1:2C7:14B4:13E:820000:0:0:0:"],
+        ["World Fishing Network", "1:0:1:2C8:14B4:13E:820000:0:0:0:"]]},
+      {"id": "films", "name": "Films", "icon": "film", "channels": [
+        ["wedotv Movies", "1:0:19:2C9:14B4:13E:820000:0:0:0:"]]},
+      {"id": "faith", "name": "Faith", "icon": "star", "channels": [
+        ["EWTN Europe", "1:0:1:29D1:1C20:13E:820000:0:0:0:"],
+        ["Daystar", "1:0:19:1200:2B5C:13E:820000:0:0:0:"]]}
+    ]}
+  ]
+}
