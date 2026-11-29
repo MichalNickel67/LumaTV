@@ -1,0 +1,10 @@
+{
+  "name": "Luma TV",
+  "version": "1.0.1",
+  "date": "2026-11-29",
+  "notes": "Adds the Luma TV name to the top of the menus.",
+  "package": "releases/lumatv_1.0.0_all.ipk",
+  "files": [
+    {"src": "skin/skin.xml", "dest": "skin.xml", "base": "skin", "sha256": "0a57e96d4329b5300384d1efa9abe2995492b710b7b63f2148ed44658761ca9c"}
+  ]
+}

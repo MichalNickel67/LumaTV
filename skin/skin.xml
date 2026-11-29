@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<skin>
+	<!-- Skin: PLi-HD1, based on Magic_HD_Shadow_MiniTV by Vali (c)2009-2010 -->
+	<!-- This skin include derived work from VU+NL, Milo, IMS and others -->
+	<!-- This skin is a Freeware. Everyone can modify and use it in other images. -->
+	<!-- BUT DO NOT REMOVE OR CHANGE THE SECOND LINE IN !!! -->
+	<!-- Do whatever you want with this skin, but don't tell it's yours, or your idea -->
+	<!-- Luma TV: a modern TV-style re-theme of PLi-FullNightHD. Layouts and credits above belong to the original authors. -->
+	<!-- This file holds the Luma TV changes. The full skin is in skin_base.xml, which loads first, so anything defined below wins. -->
+	<output id="0">
+		<resolution bpp="32" xres="1920" yres="1080"/>
+	</output>
+	<include filename="skin_base.xml"/>
+
+	<screen name="MenuTemplate">
+		<!-- Luma TV 1.0.1: menu down the left over live TV, with the Luma TV wordmark -->
+		<ePixmap pixmap="menu/shade_bottom.png" position="0,940" size="1920,140" alphatest="off" zPosition="-2"/>
+		<ePixmap pixmap="menu/panel_left.png" position="0,0" size="1100,1080" alphatest="off" zPosition="-1"/>
+		<eLabel text="LUMA TV" position="90,18" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="Title" render="Label" position="90,64" size="960,70" font="Medium;48" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="global.CurrentTime" render="Label" position="1560,46" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget source="global.CurrentTime" render="Label" position="1360,116" size="500,36" font="Regular;26" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" borderWidth="2" borderColor="black" halign="right" valign="center" zPosition="1">
+			<convert type="ClockToText">Date</convert>
+		</widget>
+		<widget source="menu" render="Listbox" position="90,170" size="720,800" transparent="1" scrollbarMode="showNever" selectionPixmap="menu/sel_item.png" zPosition="1">
+			<convert type="TemplatedMultiContent">
+				{"template": [ MultiContentEntryText(pos = (34,0), size = (660,80), flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0) ],
+				"fonts": [gFont("Medium",38)],
+				"itemHeight": 80
+				}
+			</convert>
+		</widget>
+		<panel name="ButtonTemplate"/>
+	</screen>
+</skin>
