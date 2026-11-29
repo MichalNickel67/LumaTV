@@ -49,7 +49,7 @@ d.text((140, 184), "Luma TV", font=font("Medium", 24), fill=(242, 245, 250), anc
 prev.save(os.path.join(SKIN, "prev.png"), optimize=True)
 
 os.makedirs(PLUG)
-for f in ("plugin.py", "__init__.py"):
+for f in ("plugin.py", "__init__.py", "free_channels.txt"):
     shutil.copy(os.path.join(LUMA, "plugin", f), os.path.join(PLUG, f))
 icon = Image.new("RGBA", (150, 60), (0, 0, 0, 0))
 d = ImageDraw.Draw(icon)
