@@ -1,9 +1,9 @@
 {
   "name": "Luma TV",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "date": "2026-11-29",
-  "notes": "Channel check: big progress screen with the percentage, the channel being checked and the time left, and it carries on from where it stopped. Channel logos download automatically after the check. Luma TV start-up picture. Update checks now keep trying until the box is online, and also run when you switch the box on.",
-  "package": "releases/lumatv_1.3.2_all.ipk",
+  "notes": "Fixes the channel check waiting at 'Getting ready...' until a button was pressed. Also in this update: big progress screen for the check, which carries on from where it stopped; channel logos download automatically; Luma TV start-up picture; update checks keep trying until the box is online.",
+  "package": "releases/lumatv_1.3.3_all.ipk",
   "files": [
     {
       "src": "skin/skin.xml",
@@ -99,7 +99,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "8fb18d1c052892fdc4e569977e380f6e87d0e838cdc42178a19110bb575f7218"
+      "sha256": "83f38ff4d5985be843672059ceb6f695e6baa4089d5c4f9f8846fe4b481247a5"
     },
     {
       "src": "plugin/icons/all.png",

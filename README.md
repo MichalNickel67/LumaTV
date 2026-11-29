@@ -4,7 +4,7 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Install
 - **From GitHub (box on the network):** in OpenWebif, or with `opkg install`, install
-  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.3.2_all.ipk`
+  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.3.3_all.ipk`
 - **From a USB stick:** copy the `.ipk` file from `releases/` onto the stick as it is (don't unzip it), plug it in, then
   **Menu > Setup > Luma TV > Update from USB stick** (or `opkg install /media/usb/<file>.ipk` the first time).
 - Switch it on: **Menu > Setup > System > GUI Settings > GUI Skin > LumaTV**.

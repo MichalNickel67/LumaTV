@@ -42,9 +42,9 @@ except ImportError:  # Python 2 (OpenPLi 8)
 	from urllib import quote
 	from pipes import quote as shell_quote
 
-from twisted.internet import reactor, threads
+from twisted.internet import threads
 
-from enigma import eDVBDB, eServiceReference, iServiceInformation
+from enigma import eDVBDB, eServiceReference, eTimer, iServiceInformation
 
 from Components.ActionMap import ActionMap
 from Components.config import config, configfile, ConfigSubsection, ConfigText, ConfigYesNo
@@ -124,6 +124,33 @@ config.plugins.lumatv.snooze = ConfigText(default="", fixed_size=False)  # "Not 
 
 
 # ---------------------------------------------------------------- small helpers
+
+_timers = []  # running timers: kept here so they aren't thrown away before they fire
+
+
+def later(seconds, function, *args):
+	"""Run function(*args) after a delay, on enigma2's own main-loop timer.
+
+	Twisted's reactor.callLater isn't used for this: when it's called from a screen or a
+	key press, enigma2 can sit waiting for the next event before running it (the 1.3.0-1.3.2
+	channel check waited at "Getting ready..." until a button was pressed).
+	"""
+	timer = eTimer()
+
+	def fire():
+		if entry in _timers:
+			_timers.remove(entry)
+		try:
+			function(*args)
+		except Exception as e:
+			_log("timer job %s failed: %s" % (getattr(function, "__name__", "?"), e))
+
+	entry = (timer, fire)
+	_timers.append(entry)
+	timer.callback.append(fire)
+	timer.start(max(0, int(seconds * 1000)), True)
+	return timer
+
 
 def installed_version():
 	try:
@@ -1347,8 +1374,8 @@ class ChannelCheck(Screen):
 			_log("couldn't turn the sound off:", e)
 		_log("channel check: %d to check, %d done before, %d in all" % (len(services), self.before, self.total))
 		self.show_progress(None)
-		reactor.callLater(1.0, self.next)
-		reactor.callLater(5.0, self.watchdog)
+		later(1.0, self.next)
+		later(5.0, self.watchdog)
 
 	# progress -------------------------------------------------------------
 	def show_progress(self, name):
@@ -1395,7 +1422,7 @@ class ChannelCheck(Screen):
 		except Exception as e:
 			_log("check: skipping a channel after an error:", e)
 			self.index += 1
-			reactor.callLater(0.1, self.next)
+			later(0.1, self.next)
 
 	def tune_next(self):
 		if Screens.Standby.inStandby:
@@ -1408,13 +1435,13 @@ class ChannelCheck(Screen):
 		self.show_progress(name)
 		if tp in self.failed_tps:
 			self.record(sref, name, "nosignal")
-			reactor.callLater(0, self.next)
+			later(0, self.next)
 			return
 		_play(self.session.nav, eServiceReference(sref))
 		self.zapped = time.time()
 		self.deadline = self.zapped + (self.SAME_TP_WAIT if tp == self.last_tp else self.NEW_TP_WAIT)
 		self.last_tp = tp
-		reactor.callLater(0.15, self.poll)
+		later(0.15, self.poll)
 
 	def probe(self):
 		"""(status, languages), or (None, None) while still waiting."""
@@ -1450,7 +1477,7 @@ class ChannelCheck(Screen):
 			return
 		self.touched = time.time()
 		if self.index >= len(self.services):
-			reactor.callLater(0, self.next)
+			later(0, self.next)
 			return
 		sref, name, tp, cached = self.services[self.index]
 		try:
@@ -1460,7 +1487,7 @@ class ChannelCheck(Screen):
 			status, langs = "unknown", None
 		if status is None:
 			if time.time() < self.deadline:
-				reactor.callLater(0.15, self.poll)
+				later(0.15, self.poll)
 				return
 			status = "timeout"
 		if status == "nosignal":
@@ -1471,7 +1498,7 @@ class ChannelCheck(Screen):
 		elif status in DECIDED:
 			self.good_tps.add(tp)
 		self.record(sref, name, status, langs)
-		reactor.callLater(0.05, self.next)
+		later(0.05, self.next)
 
 	def watchdog(self):
 		"""If the check ever stalls, nudge it on to the next channel."""
@@ -1481,8 +1508,8 @@ class ChannelCheck(Screen):
 			_log("check stalled at channel", self.index, "- carrying on")
 			self.touched = time.time()
 			self.index = min(self.index + 1, len(self.services))
-			reactor.callLater(0, self.next)
-		reactor.callLater(5.0, self.watchdog)
+			later(0, self.next)
+		later(5.0, self.watchdog)
 
 	# stopping -------------------------------------------------------------
 	def ask_stop(self):
@@ -1526,7 +1553,7 @@ class ChannelCheck(Screen):
 			self.pending = (text, save, complete)
 			return
 		if self.session.current_dialog is not self:  # something else popped up on top: wait for it
-			reactor.callLater(1.0, self.end, text, save, complete)
+			later(1.0, self.end, text, save, complete)
 			return
 		self.ended = True
 		_log("channel check ended: %d of %d done, complete=%s" % (self.before + self.index, self.total, complete))
@@ -1541,7 +1568,7 @@ class ChannelCheck(Screen):
 			except Exception as e:
 				_log("lists after check:", e)
 			if config.plugins.lumatv.logos_auto.value:
-				reactor.callLater(3, auto_logos, self.session)
+				later(3, auto_logos, self.session)
 		self.close(text)
 
 
@@ -2086,7 +2113,7 @@ class Updater(object):
 			return  # "Not now" was pressed earlier today; a restart asks again
 		if silent and not _watching_tv(self.session):
 			self.waiting = True
-			reactor.callLater(20, self.offer_when_watching, manifest)
+			later(20, self.offer_when_watching, manifest)
 			return
 		self.offer(manifest)
 
@@ -2096,7 +2123,7 @@ class Updater(object):
 			self.waiting = False  # asked again when the box is switched on
 			return
 		if not _watching_tv(self.session):
-			reactor.callLater(20, self.offer_when_watching, manifest)
+			later(20, self.offer_when_watching, manifest)
 			return
 		self.waiting = False
 		self.offer(manifest)
@@ -2115,7 +2142,7 @@ class Updater(object):
 			_log("update question postponed:", e)
 			self.asking = False
 			self.waiting = True
-			reactor.callLater(10, self.offer_when_watching, manifest)
+			later(10, self.offer_when_watching, manifest)
 
 	def answered(self, answer, manifest):
 		self.asking = False
@@ -2146,7 +2173,7 @@ class Updater(object):
 		if self.failures == 0:
 			_ask_check(self.session)  # the channel check doesn't need the internet
 		if self.failures < len(RETRY_DELAYS):
-			reactor.callLater(RETRY_DELAYS[self.failures], self.retry)
+			later(RETRY_DELAYS[self.failures], self.retry)
 			self.failures += 1
 		else:
 			self.failures = 0  # give up until the box is next switched on or restarted
@@ -2322,7 +2349,7 @@ def _boot_check():
 	except AttributeError:
 		first_run = False
 	if first_run:
-		reactor.callLater(300, _boot_check)  # the first-start wizard is running
+		later(300, _boot_check)  # the first-start wizard is running
 		return
 	if Screens.Standby.inStandby:  # started in standby: check when it's switched on
 		_standby_started()
@@ -2344,7 +2371,7 @@ def _standby_started(configElement=None):
 
 
 def _switched_on():
-	reactor.callLater(20, _wake_check)
+	later(20, _wake_check)
 
 
 def _wake_check():
@@ -2356,7 +2383,7 @@ def _wake_check():
 
 def _timer_check():
 	"""While the box stays on, look for updates every few hours."""
-	reactor.callLater(RECHECK_HOURS * 3600, _timer_check)
+	later(RECHECK_HOURS * 3600, _timer_check)
 	if _updater is None or Screens.Standby.inStandby or not config.plugins.lumatv.check_on_start.value:
 		return
 	if time.time() - _updater.last_ok > RECHECK_HOURS * 3600 - 300:
@@ -2408,10 +2435,10 @@ def sessionstart(reason, session=None, **kwargs):
 			config.misc.standbyCounter.addNotifier(_standby_started, initial_call=False)
 		except AttributeError:
 			pass
-		reactor.callLater(8, _boot_channels)
-		reactor.callLater(BOOT_DELAY, _boot_check)
-		reactor.callLater(120, _boot_logos)
-		reactor.callLater(RECHECK_HOURS * 3600, _timer_check)
+		later(8, _boot_channels)
+		later(BOOT_DELAY, _boot_check)
+		later(120, _boot_logos)
+		later(RECHECK_HOURS * 3600, _timer_check)
 
 
 def open_menu(session, **kwargs):
