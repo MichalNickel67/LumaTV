@@ -12,6 +12,18 @@ channel logos and updates from GitHub.
   (or the zip with these instructions: https://github.com/MichalNickel67/LumaTV/raw/main/releases/LumaTV-USB-install.zip)
   It can be a version or two behind. That's fine: once the box is online it offers the newest version and goes
   straight to it.
+- **OpenPLi 8 only:** OpenPLi's free **Software management** plugin. OpenPLi 9 can install from a stick by itself;
+  OpenPLi 8 needs this plugin for it, and a new or reset box doesn't have it. See the next section.
+
+## OpenPLi 8 only: add Software management first (once per box)
+To see which OpenPLi the box has: **Menu > Information > About**, the *Image* line (for example *Openpli 8.3-release*).
+On OpenPLi 9 skip this section. On OpenPLi 8, without this plugin the box says *"No displayable files on this medium
+found!"*, however the stick is set up.
+1. Connect the box to the internet. A network cable is easiest, especially on a box whose only USB port holds the
+   Wi-Fi adapter.
+2. **Menu > Plugins > GREEN (Download plugins)**. Wait for the list.
+3. Open **systemplugins**, choose **softwaremanager**, press **OK** and answer **Yes**.
+4. When it's done, press **EXIT** to leave the list. It works straight away, no restart needed.
 
 ## Steps
 1. **Put the package on the stick, at the top level.** Save or copy the `.ipk` file straight onto the USB stick: not
@@ -20,10 +32,12 @@ channel logos and updates from GitHub.
 2. **Plug the stick into the box** while it is showing TV. OpenPLi shows *"... connected successfully. The following
    files were found"*: choose **Install extensions**.
    If nothing appears: **Menu > Plugins > Media scanner**, choose the USB stick, then **Install extensions**.
+   If the box says *"No displayable files on this medium found!"*:
+   - On OpenPLi 8, add **Software management** first (section above).
+   - Otherwise the box can't see the `.ipk`: it's in a folder or still in the zip. Move the `.ipk` file to the top
+     level of the stick (or rename its folder to `ipk`) and try again.
 3. **Install it.** In the list, select the Luma TV package, press **OK** to tick it, then **GREEN (Install)**.
    Wait until it says *Done*, then press **EXIT**.
-   If the box says *"No displayable files on this medium found!"*, it can't see the `.ipk`: it's in a folder or still
-   in the zip. Move the `.ipk` file to the top level of the stick (or rename its folder to `ipk`) and try again.
 4. **Restart the TV interface:** **Menu > Standby / restart > Restart GUI** (on some boxes it's called *Restart enigma*).
 5. **Switch to the Luma TV look.** About half a minute after the restart the box asks *"Switch to the Luma TV look
    now?"*: choose **Yes**. The picture restarts once more.

@@ -9,6 +9,10 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   and follow [INSTALL.md](INSTALL.md) (plug it in, Install extensions, restart, say Yes to the Luma TV look).
   It may be a version behind: once online, the box offers the newest version. OpenPLi's scanner only looks at the
   top level of the stick and in a folder called `ipk`.
+  **OpenPLi 8:** add OpenPLi's free *Software management* plugin once first
+  (**Menu > Plugins > GREEN (Download plugins) > systemplugins > softwaremanager**, needs the internet).
+  OpenPLi 9 installs from a stick by itself; OpenPLi 8 only can with this plugin, and otherwise says
+  *"No displayable files on this medium found!"*.
 - **Over the network:** `opkg install https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.3_all.ipk`
 - After installing, the box offers to switch to the Luma TV look (or: **Menu > Setup > System > GUI settings > Skin > LumaTV**).
 
