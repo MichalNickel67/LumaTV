@@ -1,5 +1,5 @@
 {
- "note": "How Luma TV sorts the free channels. Order: overrides (checked by hand) > a language or country word in the channel name (strong_rules) > known channel names (country_rules with name) > the language of the channel's sound (found by the channel check) > broadcaster names (country_rules with provider) > Other countries, split by language. Patterns are case-insensitive regular expressions on the channel name (name) or the broadcaster (provider).",
+ "note": "How Luma TV sorts the free channels into countries. Order of the rules: overrides (checked by hand) > a language or country word in the channel name (strong_rules) > known channel names (country_rules with name) > the language of the channel's sound (found by the channel check) > broadcaster names (country_rules with provider). A sound language without an entry gets its own; channels with no language info go to Other languages. In the menu, regions 'top' come first in this order, then 'europe' and 'world' (biggest first), then 'last'. Patterns are case-insensitive regular expressions on the channel name (name) or the broadcaster (provider).",
  "countries": [
   {
    "id": "pl",
@@ -7,7 +7,8 @@
    "flag": "pl",
    "langs": [
     "pol"
-   ]
+   ],
+   "region": "top"
   },
   {
    "id": "en",
@@ -15,7 +16,8 @@
    "flag": "gb",
    "langs": [
     "eng"
-   ]
+   ],
+   "region": "top"
   },
   {
    "id": "it",
@@ -23,15 +25,8 @@
    "flag": "it",
    "langs": [
     "ita"
-   ]
-  },
-  {
-   "id": "ar",
-   "name": "Arabic",
-   "flag": "arab",
-   "langs": [
-    "ara"
-   ]
+   ],
+   "region": "europe"
   },
   {
    "id": "fr",
@@ -40,7 +35,8 @@
    "langs": [
     "fre",
     "fra"
-   ]
+   ],
+   "region": "europe"
   },
   {
    "id": "de",
@@ -50,7 +46,8 @@
     "ger",
     "deu",
     "gsw"
-   ]
+   ],
+   "region": "europe"
   },
   {
    "id": "es",
@@ -58,7 +55,8 @@
    "flag": "es",
    "langs": [
     "spa"
-   ]
+   ],
+   "region": "europe"
   },
   {
    "id": "pt",
@@ -66,31 +64,18 @@
    "flag": "pt",
    "langs": [
     "por"
-   ]
+   ],
+   "region": "europe"
   },
   {
-   "id": "uk",
-   "name": "Українська (Ukrainian)",
-   "flag": "ua",
+   "id": "nl",
+   "name": "Nederlands",
+   "flag": "nl",
    "langs": [
-    "ukr"
-   ]
-  },
-  {
-   "id": "ru",
-   "name": "Русский (Russian)",
-   "flag": "world",
-   "langs": [
-    "rus"
-   ]
-  },
-  {
-   "id": "tr",
-   "name": "Türkçe",
-   "flag": "tr",
-   "langs": [
-    "tur"
-   ]
+    "dut",
+    "nld"
+   ],
+   "region": "europe"
   },
   {
    "id": "el",
@@ -99,7 +84,8 @@
    "langs": [
     "gre",
     "ell"
-   ]
+   ],
+   "region": "europe"
   },
   {
    "id": "ro",
@@ -109,7 +95,241 @@
     "rum",
     "ron",
     "mol"
-   ]
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "bg",
+   "name": "Български (Bulgarian)",
+   "flag": "bg",
+   "langs": [
+    "bul"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "hu",
+   "name": "Magyar",
+   "flag": "hu",
+   "langs": [
+    "hun"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "uk",
+   "name": "Українська (Ukrainian)",
+   "flag": "ua",
+   "langs": [
+    "ukr"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "ru",
+   "name": "Русский (Russian)",
+   "flag": "ru",
+   "langs": [
+    "rus"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "cs",
+   "name": "Čeština",
+   "flag": "cz",
+   "langs": [
+    "cze",
+    "ces"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "sk",
+   "name": "Slovenčina",
+   "flag": "sk",
+   "langs": [
+    "slo",
+    "slk"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "sl",
+   "name": "Slovenščina",
+   "flag": "si",
+   "langs": [
+    "slv"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "hr",
+   "name": "Hrvatski",
+   "flag": "hr",
+   "langs": [
+    "hrv",
+    "scr"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "sr",
+   "name": "Srpski",
+   "flag": "rs",
+   "langs": [
+    "srp",
+    "scc"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "bs",
+   "name": "Bosanski",
+   "flag": "ba",
+   "langs": [
+    "bos"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "mk",
+   "name": "Македонски",
+   "flag": "mk",
+   "langs": [
+    "mac",
+    "mkd"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "sq",
+   "name": "Shqip",
+   "flag": "al",
+   "langs": [
+    "alb",
+    "sqi"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "sv",
+   "name": "Svenska",
+   "flag": "se",
+   "langs": [
+    "swe"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "da",
+   "name": "Dansk",
+   "flag": "dk",
+   "langs": [
+    "dan"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "no",
+   "name": "Norsk",
+   "flag": "no",
+   "langs": [
+    "nor",
+    "nob",
+    "nno"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "fi",
+   "name": "Suomi",
+   "flag": "fi",
+   "langs": [
+    "fin"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "et",
+   "name": "Eesti",
+   "flag": "ee",
+   "langs": [
+    "est"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "lv",
+   "name": "Latviešu",
+   "flag": "lv",
+   "langs": [
+    "lav"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "lt",
+   "name": "Lietuvių",
+   "flag": "lt",
+   "langs": [
+    "lit"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "be",
+   "name": "Беларуская (Belarusian)",
+   "flag": "by",
+   "langs": [
+    "bel"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "ga",
+   "name": "Gaeilge",
+   "flag": "ie",
+   "langs": [
+    "gle"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "mt",
+   "name": "Malti",
+   "flag": "mt",
+   "langs": [
+    "mlt"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "ca",
+   "name": "Català",
+   "flag": "cat",
+   "langs": [
+    "cat"
+   ],
+   "region": "europe"
+  },
+  {
+   "id": "ar",
+   "name": "Arabic",
+   "flag": "arab",
+   "langs": [
+    "ara"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "tr",
+   "name": "Türkçe",
+   "flag": "tr",
+   "langs": [
+    "tur"
+   ],
+   "region": "world"
   },
   {
    "id": "ku",
@@ -120,7 +340,8 @@
     "kmr",
     "ckb",
     "sdh"
-   ]
+   ],
+   "region": "world"
   },
   {
    "id": "fa",
@@ -130,7 +351,91 @@
     "per",
     "fas",
     "prs"
-   ]
+   ],
+   "region": "world"
+  },
+  {
+   "id": "he",
+   "name": "Hebrew",
+   "flag": "il",
+   "langs": [
+    "heb"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "hi",
+   "name": "Hindi",
+   "flag": "in",
+   "langs": [
+    "hin"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "ur",
+   "name": "Urdu",
+   "flag": "pk",
+   "langs": [
+    "urd"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "az",
+   "name": "Azərbaycan",
+   "flag": "az",
+   "langs": [
+    "aze"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "ka",
+   "name": "Georgian",
+   "flag": "ge",
+   "langs": [
+    "geo",
+    "kat"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "hy",
+   "name": "Armenian",
+   "flag": "am",
+   "langs": [
+    "arm",
+    "hye"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "kk",
+   "name": "Qazaq (Kazakh)",
+   "flag": "kz",
+   "langs": [
+    "kaz"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "uz",
+   "name": "Oʻzbek (Uzbek)",
+   "flag": "uz",
+   "langs": [
+    "uzb"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "tg",
+   "name": "Tajik",
+   "flag": "tj",
+   "langs": [
+    "tgk"
+   ],
+   "region": "world"
   },
   {
    "id": "zh",
@@ -141,20 +446,98 @@
     "zho",
     "cmn",
     "yue"
-   ]
+   ],
+   "region": "world"
+  },
+  {
+   "id": "ja",
+   "name": "Japanese",
+   "flag": "jp",
+   "langs": [
+    "jpn"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "ko",
+   "name": "Korean",
+   "flag": "kr",
+   "langs": [
+    "kor"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "vi",
+   "name": "Tiếng Việt (Vietnamese)",
+   "flag": "vn",
+   "langs": [
+    "vie"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "th",
+   "name": "Thai",
+   "flag": "th",
+   "langs": [
+    "tha"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "id",
+   "name": "Bahasa Indonesia",
+   "flag": "idn",
+   "langs": [
+    "ind"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "am",
+   "name": "Amharic",
+   "flag": "et",
+   "langs": [
+    "amh"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "so",
+   "name": "Soomaali (Somali)",
+   "flag": "so",
+   "langs": [
+    "som"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "ps",
+   "name": "Pashto",
+   "flag": "world",
+   "langs": [
+    "pus"
+   ],
+   "region": "world"
+  },
+  {
+   "id": "bn",
+   "name": "Bengali",
+   "flag": "bd",
+   "langs": [
+    "ben"
+   ],
+   "region": "world"
   },
   {
    "id": "other",
-   "name": "Other countries",
+   "name": "Other languages",
    "flag": "world",
-   "langs": []
+   "langs": [],
+   "region": "last"
   }
  ],
- "always_show": [
-  "pl",
-  "en"
- ],
- "min_group": 3,
  "categories": [
   {
    "id": "general",
@@ -338,6 +721,70 @@
   {
    "country": "pl",
    "name": "\\bpolsk|\\bpolska|\\bpolonia|\\bpoland"
+  },
+  {
+   "country": "nl",
+   "name": "nederland|dutch|\\bvlaam"
+  },
+  {
+   "country": "hu",
+   "name": "\\bmagyar|hungar"
+  },
+  {
+   "country": "ro",
+   "name": "rom[aâ]ni|\\bmoldova"
+  },
+  {
+   "country": "bg",
+   "name": "bulgar|българ"
+  },
+  {
+   "country": "sq",
+   "name": "albani|shqip"
+  },
+  {
+   "country": "sr",
+   "name": "\\bsrbij|serbia|\\brts\\b"
+  },
+  {
+   "country": "hr",
+   "name": "hrvat|croati|\\bhrt\\b"
+  },
+  {
+   "country": "cs",
+   "name": "\\bčesk|czech"
+  },
+  {
+   "country": "sk",
+   "name": "slovak|slovensk"
+  },
+  {
+   "country": "he",
+   "name": "israel|hebrew"
+  },
+  {
+   "country": "az",
+   "name": "az[eə]rbayc|\\baztv|ictimai"
+  },
+  {
+   "country": "ka",
+   "name": "georgia|საქართ"
+  },
+  {
+   "country": "hy",
+   "name": "armenia|հայ"
+  },
+  {
+   "country": "hi",
+   "name": "\\bindia|hindi"
+  },
+  {
+   "country": "ur",
+   "name": "pakistan|urdu"
+  },
+  {
+   "country": "sl",
+   "name": "slovenij|slovenia"
   },
   {
    "country": "zh",

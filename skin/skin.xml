@@ -14,8 +14,8 @@
 	<!-- Luma TV 1.3.0: everything Luma TV draws stays inside the TV-safe area (about 5% in from each edge), so TVs that zoom in (overscan) don't cut off the clock, buttons or volume. -->
 
 	<screen name="InfoBarTemplate">
-		<!-- Luma TV 1.3.0: channel banner inside the safe area; locked channels say LOCKED -->
-		<widget source="session.CurrentService" render="Picon" position="100,828" size="220,132" alphatest="blend" transparent="1" zPosition="2">
+		<!-- Luma TV 1.4.0: channel banner inside the safe area; the logo keeps its shape (usePicLoad); locked channels say LOCKED -->
+		<widget source="session.CurrentService" render="Picon" position="100,828" size="220,132" alphatest="blend" transparent="1" usePicLoad="1" zPosition="2">
 			<convert type="ServiceName">Reference</convert>
 		</widget>
 		<widget source="session.CurrentService" render="ChannelNumber" position="350,786" size="90,40" font="Medium;30" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" halign="left" valign="center" zPosition="2"/>
@@ -149,6 +149,62 @@
 			</convert>
 		</widget>
 		<widget source="hint" render="Label" position="110,924" size="1300,44" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+	</screen>
+
+	<screen name="LumaInfo" position="fill" flags="wfNoBorder" backgroundColor="#180A0F1C">
+		<!-- Luma TV 1.4.0: About this box, What's new - full-width rows with a long value column -->
+		<eLabel text="LUMA TV" position="110,56" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="Title" render="Label" position="110,96" size="1100,70" font="Medium;48" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="global.CurrentTime" render="Label" position="1500,60" size="300,70" font="Medium;56" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="1">
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget source="list" render="Listbox" position="100,176" size="1720,720" transparent="1" scrollbarMode="showNever" selectionPixmap="menu/sel_item_full.png" zPosition="1">
+			<convert type="TemplatedMultiContent">
+				{"template": [
+					MultiContentEntryPixmapAlphaBlend(pos = (18,16), size = (72,48), png = 2),
+					MultiContentEntryText(pos = (108,0), size = (480,80), font = 0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0),
+					MultiContentEntryText(pos = (600,0), size = (1090,80), font = 1, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 1, color = 0x8DB8FF, color_sel = 0xFFFFFF)
+				],
+				"fonts": [gFont("Medium",32), gFont("Regular",30)],
+				"itemHeight": 80
+				}
+			</convert>
+		</widget>
+		<widget source="hint" render="Label" position="110,924" size="1300,44" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+	</screen>
+
+	<screen name="LumaGuide" position="fill" flags="wfNoBorder" backgroundColor="#100A0F1C">
+		<!-- Luma TV 1.4.0: TV guide - now and next on every channel, details alongside -->
+		<eLabel text="LUMA TV" position="110,56" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="title" render="Label" position="110,96" size="1100,70" font="Medium;48" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<widget source="when" render="Label" position="1300,104" size="500,56" font="Medium;40" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="1"/>
+		<widget source="global.CurrentTime" render="Label" position="1500,56" size="300,44" font="Regular;30" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="1">
+			<convert type="ClockToText">Format:%H:%M</convert>
+		</widget>
+		<widget source="list" render="Listbox" position="100,176" size="1060,768" transparent="1" scrollbarMode="showNever" selectionPixmap="menu/sel_guide.png" zPosition="1">
+			<convert type="TemplatedMultiContent">
+				{"template": [
+					MultiContentEntryPixmapAlphaBlend(pos = (14,12), size = (120,72), png = 5, flags = 92),
+					MultiContentEntryText(pos = (152,6), size = (880,30), font = 1, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0, color = 0xA3AEC2, color_sel = 0xFFFFFF),
+					MultiContentEntryText(pos = (152,34), size = (890,40), font = 0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 1),
+					MultiContentEntryProgress(pos = (152,80), size = (160,6), percent = -3, borderWidth = 0, foreColor = 0x3D7BFF, foreColorSelected = 0xFFFFFF, backColor = 0x26324E, backColorSelected = 0x26324E),
+					MultiContentEntryText(pos = (330,68), size = (712,28), font = 2, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 2, color = 0x8DB8FF, color_sel = 0xFFFFFF)
+				],
+				"fonts": [gFont("Medium",32), gFont("Regular",24), gFont("Regular",24)],
+				"itemHeight": 96
+				}
+			</convert>
+		</widget>
+		<eLabel position="1186,176" size="2,768" backgroundColor="un33333a" zPosition="1"/>
+		<widget source="event" render="Label" position="1210,176" size="600,108" font="Medium;38" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" valign="top" zPosition="1"/>
+		<widget source="time" render="Label" position="1210,290" size="600,40" font="Regular;28" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" noWrap="1" valign="center" zPosition="1"/>
+		<eLabel position="1210,338" size="600,8" backgroundColor="un33333a" zPosition="1"/>
+		<widget source="progress" render="Progress" position="1210,338" size="600,8" pixmap="infobar/pbar_slim.png" transparent="1" borderWidth="0" zPosition="2"/>
+		<widget source="description" render="Label" position="1210,366" size="600,468" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" valign="top" zPosition="1"/>
+		<widget source="next" render="Label" position="1210,850" size="600,90" font="Regular;28" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" valign="top" zPosition="1"/>
+		<widget source="hint" render="Label" position="110,960" size="1500,44" font="Regular;28" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
+		<ePixmap pixmap="buttons/blue.png" position="1590,965" size="34,34" alphatest="blend" zPosition="2"/>
+		<widget source="key_blue" render="Label" position="1634,960" size="190,44" font="Regular;28" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
 	</screen>
 
 	<screen name="LumaCheck" position="fill" flags="wfNoBorder" backgroundColor="#000A0F1C">

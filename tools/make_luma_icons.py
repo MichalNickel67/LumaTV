@@ -297,3 +297,253 @@ def tr(d, w, h):
 for _n, _f in (("ua", ua), ("ro", ro), ("gr", gr), ("tr", tr)):
     flag(_n, _f)
 print(len(os.listdir(OUT)), "icons in", OUT)
+
+
+# ---- Luma TV 1.4: flags for every European language and more
+def hstripes(d, w, h, colours, weights=None):
+    weights = weights or [1] * len(colours)
+    total, y = float(sum(weights)), 0.0
+    for c, wt in zip(colours, weights):
+        y2 = y + h * wt / total
+        d.rectangle([0, y, w, y2], fill=c + (255,))
+        y = y2
+
+
+def vstripes(d, w, h, colours):
+    for i, c in enumerate(colours):
+        d.rectangle([i * w / float(len(colours)), 0, (i + 1) * w / float(len(colours)), h], fill=c + (255,))
+
+
+def nordic(d, w, h, bg, cross, inner=None):
+    d.rectangle([0, 0, w, h], fill=bg + (255,))
+    t = h * 0.22
+    cx = w * 0.36
+    d.rectangle([cx - t / 2, 0, cx + t / 2, h], fill=cross + (255,))
+    d.rectangle([0, h / 2 - t / 2, w, h / 2 + t / 2], fill=cross + (255,))
+    if inner:
+        t2 = t * 0.5
+        d.rectangle([cx - t2 / 2, 0, cx + t2 / 2, h], fill=inner + (255,))
+        d.rectangle([0, h / 2 - t2 / 2, w, h / 2 + t2 / 2], fill=inner + (255,))
+
+
+def star(d, cx, cy, r, colour, points=5, inner=0.4, turn=-math.pi / 2):
+    pts = []
+    for k in range(points * 2):
+        rr = r if k % 2 == 0 else r * inner
+        a = turn + k * math.pi / points
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    d.polygon(pts, fill=colour + (255,))
+
+
+def crescent(d, cx, cy, r, colour, bg, shift=0.3):
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=colour + (255,))
+    s = r * shift
+    r2 = r * 0.8
+    d.ellipse([cx - r2 + s, cy - r2, cx + r2 + s, cy + r2], fill=bg + (255,))
+
+
+WHITE = (255, 255, 255)
+
+
+def f_nl(d, w, h): hstripes(d, w, h, [(174, 28, 40), WHITE, (33, 70, 139)])
+def f_bg(d, w, h): hstripes(d, w, h, [WHITE, (0, 150, 110), (214, 38, 18)])
+def f_hu(d, w, h): hstripes(d, w, h, [(205, 42, 62), WHITE, (67, 111, 77)])
+def f_ru(d, w, h): hstripes(d, w, h, [WHITE, (0, 57, 166), (213, 43, 30)])
+def f_rs(d, w, h): hstripes(d, w, h, [(198, 54, 60), (12, 64, 118), WHITE])
+def f_si(d, w, h): hstripes(d, w, h, [WHITE, (0, 93, 164), (237, 28, 36)])
+def f_ee(d, w, h): hstripes(d, w, h, [(0, 114, 206), (0, 0, 0), WHITE])
+def f_lt(d, w, h): hstripes(d, w, h, [(253, 185, 19), (0, 106, 68), (193, 39, 45)])
+def f_lv(d, w, h): hstripes(d, w, h, [(158, 48, 57), WHITE, (158, 48, 57)], [2, 1, 2])
+def f_am(d, w, h): hstripes(d, w, h, [(217, 0, 18), (0, 51, 160), (242, 168, 0)])
+def f_idn(d, w, h): hstripes(d, w, h, [(206, 17, 38), WHITE])
+def f_ie(d, w, h): vstripes(d, w, h, [(22, 155, 98), WHITE, (255, 136, 62)])
+def f_tj(d, w, h): hstripes(d, w, h, [(204, 0, 0), WHITE, (0, 102, 0)], [2, 3, 2])
+def f_th(d, w, h): hstripes(d, w, h, [(165, 25, 49), (244, 245, 248), (45, 42, 74), (244, 245, 248), (165, 25, 49)], [1, 1, 2, 1, 1])
+def f_dk(d, w, h): nordic(d, w, h, (200, 16, 46), WHITE)
+def f_fi(d, w, h): nordic(d, w, h, WHITE, (0, 47, 108))
+def f_se(d, w, h): nordic(d, w, h, (0, 106, 167), (254, 204, 0))
+def f_no(d, w, h): nordic(d, w, h, (186, 12, 47), WHITE, (0, 32, 91))
+
+
+def f_hr(d, w, h):
+    hstripes(d, w, h, [(255, 0, 0), WHITE, (23, 23, 150)])
+    s = h / 9.0
+    x0, y0 = w / 2 - 2.5 * s, h / 2 - 2 * s
+    for i in range(5):
+        for j in range(4):
+            d.rectangle([x0 + i * s, y0 + j * s, x0 + (i + 1) * s, y0 + (j + 1) * s], fill=((255, 0, 0) if (i + j) % 2 == 0 else WHITE) + (255,))
+
+
+def f_sk(d, w, h):
+    hstripes(d, w, h, [WHITE, (11, 78, 162), (238, 28, 37)])
+    x0, y0, sw, sh = w * 0.18, h * 0.22, w * 0.22, h * 0.56
+    d.rounded_rectangle([x0, y0, x0 + sw, y0 + sh], radius=sw * 0.3, fill=(238, 28, 37, 255), outline=WHITE + (255,), width=int(h * 0.025))
+    cx = x0 + sw / 2
+    d.rectangle([cx - sw * 0.07, y0 + sh * 0.12, cx + sw * 0.07, y0 + sh * 0.75], fill=WHITE + (255,))
+    d.rectangle([x0 + sw * 0.22, y0 + sh * 0.32, x0 + sw * 0.78, y0 + sh * 0.42], fill=WHITE + (255,))
+
+
+def f_cz(d, w, h):
+    hstripes(d, w, h, [WHITE, (215, 20, 26)])
+    d.polygon([(0, 0), (w * 0.5, h / 2), (0, h)], fill=(17, 69, 126, 255))
+
+
+def f_ba(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(0, 35, 149, 255))
+    d.polygon([(w * 0.27, 0), (w * 0.73, 0), (w * 0.73, h)], fill=(254, 203, 0, 255))
+    for k in range(7):
+        x = w * 0.2 + k * w * 0.075
+        y = h * 0.05 + k * h * 0.15
+        star(d, x, y, h * 0.06, WHITE)
+
+
+def f_by(d, w, h):
+    hstripes(d, w, h, [(200, 49, 62), (78, 155, 64)], [2, 1])
+    d.rectangle([0, 0, w * 0.11, h], fill=WHITE + (255,))
+    for k in range(6):
+        cy = h * (k + 0.5) / 6
+        r = w * 0.04
+        d.polygon([(w * 0.055, cy - r), (w * 0.055 + r, cy), (w * 0.055, cy + r), (w * 0.055 - r, cy)], fill=(200, 49, 62, 255))
+
+
+def f_cat(d, w, h):
+    hstripes(d, w, h, [(252, 221, 9), (218, 18, 26)] * 4 + [(252, 221, 9)])
+
+
+def f_mk(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(215, 20, 26, 255))
+    cx, cy = w / 2, h / 2
+    for k in range(8):
+        a = k * math.pi / 4
+        spread = 0.12
+        d.polygon([(cx, cy), (cx + w * math.cos(a - spread), cy + w * math.sin(a - spread)), (cx + w * math.cos(a + spread), cy + w * math.sin(a + spread))], fill=(255, 230, 0, 255))
+    r = h * 0.17
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 230, 0, 255), outline=(215, 20, 26, 255), width=int(h * 0.03))
+
+
+def f_mt(d, w, h):
+    vstripes(d, w, h, [WHITE, (207, 20, 43)])
+    s = h * 0.16
+    d.rectangle([w * 0.08, h * 0.08, w * 0.08 + s, h * 0.08 + s], fill=(160, 160, 165, 255))
+
+
+def f_al(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(227, 30, 36, 255))
+    cx, cy = w / 2, h / 2
+    black = (0, 0, 0, 255)
+    d.polygon([(cx, cy - h * 0.32), (cx + w * 0.06, cy), (cx, cy + h * 0.34), (cx - w * 0.06, cy)], fill=black)
+    for side in (-1, 1):
+        d.polygon([(cx, cy - h * 0.1), (cx + side * w * 0.3, cy - h * 0.3), (cx + side * w * 0.26, cy - h * 0.05), (cx + side * w * 0.2, cy + h * 0.12), (cx, cy + h * 0.12)], fill=black)
+
+
+def f_az(d, w, h):
+    hstripes(d, w, h, [(0, 181, 226), (239, 51, 64), (80, 158, 47)])
+    crescent(d, w * 0.47, h / 2, h * 0.14, WHITE, (239, 51, 64), 0.28)
+    star(d, w * 0.58, h / 2, h * 0.07, WHITE, points=8, inner=0.5)
+
+
+def f_bd(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(0, 106, 78, 255))
+    r = h * 0.3
+    d.ellipse([w * 0.45 - r, h / 2 - r, w * 0.45 + r, h / 2 + r], fill=(244, 42, 65, 255))
+
+
+def f_et(d, w, h):
+    hstripes(d, w, h, [(7, 137, 48), (252, 221, 9), (218, 18, 26)])
+    r = h * 0.27
+    d.ellipse([w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r], fill=(15, 71, 175, 255))
+    star(d, w / 2, h / 2 + r * 0.08, r * 0.75, (252, 221, 9))
+
+
+def f_ge(d, w, h):
+    d.rectangle([0, 0, w, h], fill=WHITE + (255,))
+    red = (255, 0, 0, 255)
+    t = h * 0.16
+    d.rectangle([w / 2 - t / 2, 0, w / 2 + t / 2, h], fill=red)
+    d.rectangle([0, h / 2 - t / 2, w, h / 2 + t / 2], fill=red)
+    for qx in (w * 0.22, w * 0.78):
+        for qy in (h * 0.23, h * 0.77):
+            s, u = h * 0.11, h * 0.035
+            d.rectangle([qx - u, qy - s, qx + u, qy + s], fill=red)
+            d.rectangle([qx - s, qy - u, qx + s, qy + u], fill=red)
+
+
+def f_il(d, w, h):
+    d.rectangle([0, 0, w, h], fill=WHITE + (255,))
+    blue = (0, 56, 184, 255)
+    d.rectangle([0, h * 0.1, w, h * 0.25], fill=blue)
+    d.rectangle([0, h * 0.75, w, h * 0.9], fill=blue)
+    cx, cy, r = w / 2, h / 2, h * 0.2
+    for turn in (-math.pi / 2, math.pi / 2):
+        pts = [(cx + r * math.cos(turn + k * 2 * math.pi / 3), cy + r * math.sin(turn + k * 2 * math.pi / 3)) for k in range(3)]
+        d.polygon(pts, outline=blue, width=int(h * 0.035))
+
+
+def f_in(d, w, h):
+    hstripes(d, w, h, [(255, 153, 51), WHITE, (19, 136, 8)])
+    r = h * 0.13
+    navy = (0, 0, 128, 255)
+    d.ellipse([w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r], outline=navy, width=int(h * 0.025))
+    for k in range(12):
+        a = k * math.pi / 12
+        d.line([(w / 2 - r * math.cos(a), h / 2 - r * math.sin(a)), (w / 2 + r * math.cos(a), h / 2 + r * math.sin(a))], fill=navy, width=max(1, int(h * 0.012)))
+
+
+def f_jp(d, w, h):
+    d.rectangle([0, 0, w, h], fill=WHITE + (255,))
+    r = h * 0.3
+    d.ellipse([w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r], fill=(188, 0, 45, 255))
+
+
+def f_kr(d, w, h):
+    d.rectangle([0, 0, w, h], fill=WHITE + (255,))
+    r = h * 0.25
+    box = [w / 2 - r, h / 2 - r, w / 2 + r, h / 2 + r]
+    d.pieslice(box, 180, 360, fill=(205, 46, 58, 255))
+    d.pieslice(box, 0, 180, fill=(0, 71, 160, 255))
+    black = (0, 0, 0, 255)
+    for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        x, y = w / 2 + sx * w * 0.33, h / 2 + sy * h * 0.3
+        for k in range(3):
+            d.rectangle([x - w * 0.06, y - h * 0.09 + k * h * 0.07, x + w * 0.06, y - h * 0.09 + k * h * 0.07 + h * 0.04], fill=black)
+
+
+def f_kz(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(0, 175, 202, 255))
+    gold = (254, 197, 1, 255)
+    cx, cy, r = w * 0.55, h * 0.45, h * 0.15
+    for k in range(16):
+        a = k * math.pi / 8
+        d.line([(cx + r * 1.2 * math.cos(a), cy + r * 1.2 * math.sin(a)), (cx + r * 1.7 * math.cos(a), cy + r * 1.7 * math.sin(a))], fill=gold, width=int(h * 0.025))
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=gold)
+    d.rectangle([w * 0.06, 0, w * 0.1, h], fill=gold)
+
+
+def f_pk(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(1, 65, 28, 255))
+    d.rectangle([0, 0, w * 0.25, h], fill=WHITE + (255,))
+    crescent(d, w * 0.62, h * 0.52, h * 0.27, WHITE, (1, 65, 28), 0.33)
+    star(d, w * 0.72, h * 0.38, h * 0.08, WHITE)
+
+
+def f_so(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(65, 137, 221, 255))
+    star(d, w / 2, h / 2 + h * 0.03, h * 0.3, WHITE)
+
+
+def f_uz(d, w, h):
+    hstripes(d, w, h, [(0, 153, 181), (206, 17, 38), WHITE, (206, 17, 38), (30, 181, 58)], [10, 1, 10, 1, 10])
+    crescent(d, w * 0.16, h * 0.17, h * 0.11, WHITE, (0, 153, 181), 0.35)
+
+
+def f_vn(d, w, h):
+    d.rectangle([0, 0, w, h], fill=(218, 37, 29, 255))
+    star(d, w / 2, h / 2 + h * 0.03, h * 0.3, (255, 255, 0))
+
+
+for _n, _f in (("nl", f_nl), ("bg", f_bg), ("hu", f_hu), ("ru", f_ru), ("rs", f_rs), ("si", f_si), ("ee", f_ee), ("lt", f_lt), ("lv", f_lv),
+               ("am", f_am), ("idn", f_idn), ("ie", f_ie), ("tj", f_tj), ("th", f_th), ("dk", f_dk), ("fi", f_fi), ("se", f_se), ("no", f_no),
+               ("hr", f_hr), ("sk", f_sk), ("cz", f_cz), ("ba", f_ba), ("by", f_by), ("cat", f_cat), ("mk", f_mk), ("mt", f_mt), ("al", f_al),
+               ("az", f_az), ("bd", f_bd), ("et", f_et), ("ge", f_ge), ("il", f_il), ("in", f_in), ("jp", f_jp), ("kr", f_kr), ("kz", f_kz),
+               ("pk", f_pk), ("so", f_so), ("uz", f_uz), ("vn", f_vn)):
+    flag(_n, _f)

@@ -1,0 +1,98 @@
+[
+ {
+  "version": "1.4.0",
+  "date": "2026-12-06",
+  "title": "Proper logos, a simple TV guide and an easier Countries list",
+  "changes": [
+   "Channel logos are no longer stretched: every logo now sits on a neat tile of the same size, and dark logos stay readable.",
+   "New TV guide (Home > TV guide, or the GUIDE button): what's on now and next on every channel, with the details alongside. LEFT / RIGHT look earlier or later, BLUE changes country.",
+   "Countries is now one list: Polska and English at the top, then the rest of Europe, then everywhere else, each with its flag. Small countries open straight to their channels.",
+   "Channels that show nothing - like DATA - are found and hidden. You'll be asked once to re-check your free channels.",
+   "Channels that were free only for a while (like Nat Geo People) leave the lists by themselves when you tune to them and they've become paid.",
+   "Hide this channel: in the Home menu while you watch it. Bring it back in Luma TV settings > Channels > Hidden channels.",
+   "Timers are gone from the Home menu.",
+   "New About this box screen and this What's new list.",
+   "Match the TV's picture size: on a 4K TV the box offers 4K, and goes back by itself if the picture doesn't come up."
+  ]
+ },
+ {
+  "version": "1.3.3",
+  "date": "2026-11-29",
+  "title": "Channel check never waits for a button press",
+  "changes": [
+   "Fixed the channel check sitting at \"Getting ready...\" until a button was pressed. Everything that waits now uses the box's own timer."
+  ]
+ },
+ {
+  "version": "1.3.2",
+  "date": "2026-11-29",
+  "title": "Updates are offered reliably",
+  "changes": [
+   "The update check keeps trying until the box is online, instead of giving up if the Wi-Fi isn't connected yet.",
+   "It also checks when you switch the box on from standby and every 6 hours.",
+   "The update question waits until you're watching TV, so it never lands on top of a menu."
+  ]
+ },
+ {
+  "version": "1.3.1",
+  "date": "2026-11-29",
+  "title": "Clearer channel check, automatic logos, start-up picture",
+  "changes": [
+   "The channel check shows a big percentage, a progress bar, the channel being checked and the time left.",
+   "It saves as it goes, so EXIT loses nothing and the next check carries on from there.",
+   "Channel logos are added automatically after the check.",
+   "Luma TV start-up picture instead of OpenPLi's."
+  ]
+ },
+ {
+  "version": "1.3.0",
+  "date": "2026-11-29",
+  "title": "Channel check, countries by language, fit to screen",
+  "changes": [
+   "Check which channels work: the box tunes every channel once and records free, paid or not working.",
+   "Free channels are sorted into countries with flags, by the language they're in.",
+   "Green in the channel list shows all free channels with flags.",
+   "Show / hide paid channels now says what it did.",
+   "Fit to screen for TVs that cut off the edges; the banner, buttons and volume stay clear of the edges.",
+   "Copy channel logos from another box on the network."
+  ]
+ },
+ {
+  "version": "1.2.0",
+  "date": "2026-11-29",
+  "title": "Home menu, countries and colour buttons",
+  "changes": [
+   "MENU opens the Luma TV Home menu.",
+   "Countries and categories as channel lists.",
+   "Colour buttons in the channel list: Countries, All, Show / hide paid, Favourites.",
+   "Luma TV settings split into Channels, Updates and About."
+  ]
+ },
+ {
+  "version": "1.1.0",
+  "date": "2026-11-29",
+  "title": "Hide paid channels",
+  "changes": [
+   "Paid channels can be hidden from the lists in one go.",
+   "A LOCKED badge on the channel banner for paid channels."
+  ]
+ },
+ {
+  "version": "1.0.1",
+  "date": "2026-11-29",
+  "title": "First update from GitHub",
+  "changes": [
+   "Menus show the Luma TV name.",
+   "Proves the box can update itself from GitHub."
+  ]
+ },
+ {
+  "version": "1.0.0",
+  "date": "2026-11-28",
+  "title": "Luma TV",
+  "changes": [
+   "A Sky Q-style look for OpenPLi: channel banner, menus and channel list.",
+   "Updates from GitHub, asked at start-up and never forced, or from a USB stick."
+  ]
+ }
+]

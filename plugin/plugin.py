@@ -2,19 +2,24 @@
 #
 # Luma TV for OpenPLi (Enigma2), Python 2 and 3.
 #
-# - Home menu on the MENU button.
+# - Home menu on the MENU button, TV guide on the GUIDE button.
 # - Channel check: tunes every channel once and records whether it plays free,
-#   is locked (paid) or doesn't work ("service not found"), and which language
-#   its sound is in. Lists then only show channels that play.
-# - Countries with flags and categories, built from the checked free channels
-#   with the rules in countries.json, written as normal channel lists.
-# - All free channels with flags, channel list colour buttons, hide paid channels.
-# - Channel logos: downloaded from the picons project (github.com/picons/picons) for the
-#   channels on this dish, or copied from another box on the network.
+#   is locked (paid), shows nothing ("empty", like data channels) or doesn't work
+#   ("service not found"), and which language its sound is in. Lists then only
+#   show channels that play. While you watch, a channel that has changed (a free
+#   window ending, say) is noticed and the lists follow.
+# - Countries with flags in one list (Polska and English first, then Europe, then
+#   the rest), built from the checked free channels with the rules in
+#   countries.json and written as normal channel lists. Small countries hold
+#   their channels directly; big ones have categories.
+# - Hide any channel by hand; hidden channels can be brought back.
+# - Channel logos: Luma TV's logo pack (tiles made from the picons project,
+#   github.com/picons/picons), or copied from another box on the network.
+# - About this box, What's new (changelog.json), match the TV's picture size.
 # - Luma TV start-up picture instead of OpenPLi's (the original is kept and put back if
 #   it's switched off).
 # - Fit to screen for TVs that zoom in and cut off the edges.
-# - Updates from GitHub (asked at start-up, never forced) or a USB stick.
+# - Updates from GitHub (offered when you're watching TV, never forced) or a USB stick.
 #
 # GitHub updates are described by version.json in the repo. Every file is
 # downloaded and checked against its sha256 before anything is written, and
@@ -24,11 +29,13 @@ from __future__ import print_function
 
 import base64
 import hashlib
+import io
 import json
 import os
 import re
 import socket
 import sys
+import tarfile
 import threading
 import time
 
@@ -81,16 +88,19 @@ E2 = "/etc/enigma2"
 
 LAMEDB = os.path.join(E2, "lamedb")
 HIDDEN_LIST = os.path.join(E2, "lumatv_hidden")
+USER_HIDDEN = os.path.join(E2, "lumatv_userhidden")  # channels hidden with "Hide this channel"
 CHECK_FILE = os.path.join(E2, "lumatv_check.json")
 FREE_LIST = os.path.join(PLUGIN_DIR, "free_channels.txt")  # checked by hand, used until the box has done its own check
 DONT_SHOW = 2
 TV_TYPES = (1, 17, 22, 25, 31, 134, 195, 211)
-DECIDED = ("free", "locked", "dead")
+DECIDED = ("free", "locked", "dead", "empty")  # empty: tunes, but there's no picture (data or radio services)
 ADULT = re.compile(r"xxx|\bsex|erot|\badult|porn|hustler|dorcel|playboy|vivid|\bprivate\b|redlight|babes|brazzers|penthouse|18\+|\bxxl\b", re.I)
 PICON_DIRS = ("/usr/share/enigma2/picon", "/picon", "/media/hdd/picon", "/media/usb/picon", "/media/USB/picon", "/media/mmc/picon", "/data/picon")
 FB_LEFT = "/proc/stb/fb/dst_left"
-LOGO_INDEX = os.path.join(PLUGIN_DIR, "logos_13e.txt")
-LOGO_URL = "https://raw.githubusercontent.com/picons/picons/master/build-source/logos/"
+LOGO_PACK = "https://raw.githubusercontent.com/%s/logos/lumatv-logos-13e.tar.gz" % REPO  # built by tools/make_logo_pack.py
+LOGO_META = "https://raw.githubusercontent.com/%s/logos/pack.json" % REPO
+CHANGELOG = os.path.join(PLUGIN_DIR, "changelog.json")
+FLAT_MAX = 12  # countries with this many channels or fewer open straight to their channels
 BOOTLOGO = "/usr/share/bootlogo.mvi"
 BOOTLOGO_BACKUP = "/usr/share/bootlogo.mvi.openpli"
 OUR_BOOTLOGO = os.path.join(PLUGIN_DIR, "bootlogo.mvi")
@@ -121,6 +131,11 @@ config.plugins.lumatv.logos_auto = ConfigYesNo(default=True)
 config.plugins.lumatv.logos_last = ConfigText(default="", fixed_size=False)
 config.plugins.lumatv.bootlogo = ConfigYesNo(default=True)
 config.plugins.lumatv.snooze = ConfigText(default="", fixed_size=False)  # "Not now": don't ask again before this time (except after a restart)
+config.plugins.lumatv.logo_pack = ConfigText(default="", fixed_size=False)  # version of the logo pack on the box
+config.plugins.lumatv.recheck_offered = ConfigYesNo(default=False)
+config.plugins.lumatv.match_tv = ConfigYesNo(default=True)
+config.plugins.lumatv.tv_seen = ConfigText(default="", fixed_size=False)  # the TV's modes when we last matched (or were told not to)
+config.plugins.lumatv.guide_button = ConfigYesNo(default=True)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -443,24 +458,30 @@ def channel_status(sref, has_ca, checks, free):
 	return "locked" if has_ca else "unknown"
 
 
+def user_hidden():
+	return set(_read_lines(USER_HIDDEN))
+
+
 def free_channels():
 	"""[(sref, name, provider, languages)] for every TV channel that plays without a subscription."""
 	checks = load_checks()
 	free = set(_read_lines(FREE_LIST))
+	mine = user_hidden()
 	result = []
 	for sref, name, provider, has_ca, flags, stype in read_services():
-		if stype in TV_TYPES and name and channel_status(sref, has_ca, checks, free) == "free":
+		if stype in TV_TYPES and name and sref not in mine and channel_status(sref, has_ca, checks, free) == "free":
 			result.append((sref, name, provider, checks.get(sref, {}).get("l") or []))
 	return result
 
 
 def channels_to_hide(hide_paid):
-	"""Channels that don't work are always hidden; paid ones only when hide_paid is on."""
+	"""Channels that don't work, show nothing or were hidden by hand are always hidden; paid ones only when hide_paid is on."""
 	checks = load_checks()
 	free = set(_read_lines(FREE_LIST))
-	hide = ("locked", "dead") if hide_paid else ("dead",)
+	mine = user_hidden()
+	hide = ("locked", "dead", "empty") if hide_paid else ("dead", "empty")
 	return [(sref, flags) for sref, name, provider, has_ca, flags, stype in read_services()
-		if stype in TV_TYPES and channel_status(sref, has_ca, checks, free) in hide]
+		if stype in TV_TYPES and (sref in mine or channel_status(sref, has_ca, checks, free) in hide)]
 
 
 def apply_hiding(hide_paid):
@@ -480,6 +501,33 @@ def apply_hiding(hide_paid):
 		db.saveServicelist()
 		_refresh_lists()
 	return len(target)
+
+
+def short_sref(sref):
+	"""The first ten fields of a service reference, the way lamedb-based references are written here."""
+	return ":".join((sref or "").split(":")[:10]) + ":"
+
+
+def is_tv_sref(sref):
+	"""True for a satellite TV channel (not radio or data)."""
+	try:
+		parts = sref.split(":")
+		return parts[0] == "1" and parts[1] == "0" and int(parts[2], 16) in TV_TYPES and int(parts[3], 16) > 0
+	except Exception:
+		return False
+
+
+def hide_channel(sref, hide=True):
+	"""Hide a channel everywhere (or bring it back), and rebuild the lists."""
+	mine = user_hidden()
+	sref = short_sref(sref)
+	if hide:
+		mine.add(sref)
+	else:
+		mine.discard(sref)
+	_write_lines(USER_HIDDEN, sorted(mine))
+	apply_hiding(config.plugins.lumatv.hide_locked.value)
+	ensure_bouquets(force=True)
 
 
 def paid_count():
@@ -504,6 +552,7 @@ def show_lock_icons():
 
 class Rules(object):
 	"""countries.json, compiled."""
+	REGIONS = {"top": 0, "europe": 1, "world": 2, "last": 3}
 
 	def __init__(self, data=None):
 		data = data if data is not None else _read_json(RULES_FILE, {})
@@ -522,8 +571,6 @@ class Rules(object):
 		self.first = dict((cc, [n.lower() for n in names]) for cc, names in data.get("first", {}).items())
 		self.overrides = data.get("overrides", {})
 		self.language_names = data.get("language_names", {})
-		self.min_group = data.get("min_group", 3)
-		self.always = set(data.get("always_show", []))
 
 	@staticmethod
 	def _compile(rule, key):
@@ -543,21 +590,28 @@ class Rules(object):
 		return True
 
 	def country(self, name, provider, langs):
-		"""(country id, language code or None)"""
+		"""Country (language group) id for a channel."""
 		for rule in self.strong:
 			if self._hit(rule, name, provider):
-				return rule[0], None
+				return rule[0]
 		for rule in self.brands:
 			if self._hit(rule, name, provider):
-				return rule[0], None
+				return rule[0]
 		for code in langs or []:
 			if code in self.lang_country:
-				return self.lang_country[code], code
+				return self.lang_country[code]
 		for rule in self.providers:
 			if self._hit(rule, name, provider):
-				return rule[0], None
-		lang = (langs or [None])[0]
-		return "other", lang
+				return rule[0]
+		code = (langs or [None])[0]
+		return ("x_" + code) if code else "other"  # a language without its own entry gets one of its own
+
+	def info(self, cc):
+		"""{id, name, flag, region} for a country id, including languages that have no entry."""
+		if cc in self.by_id:
+			return self.by_id[cc]
+		code = cc[2:] if cc.startswith("x_") else cc
+		return {"id": cc, "name": self.language_names.get(code, code.upper()), "flag": "world", "region": "world"}
 
 	def category(self, cc, name, provider):
 		for rule in self.category_rules:
@@ -566,77 +620,64 @@ class Rules(object):
 		return "general"
 
 	def classify(self, sref, name, provider, langs):
-		"""[(country, category, language)] - a channel can be in more than one place."""
+		"""[(country, category)] - a channel can be in more than one place."""
 		override = self.overrides.get(sref)
 		if override:
-			if override and not isinstance(override[0], list):
+			if not isinstance(override[0], list):
 				override = [override]
-			return [(cc, cat, None) for cc, cat in override]
-		cc, lang = self.country(name, provider, langs)
-		return [(cc, self.category(cc, name, provider), lang)]
+			return [(cc, cat) for cc, cat in override]
+		cc = self.country(name, provider, langs)
+		return [(cc, self.category(cc, name, provider))]
 
 	def language_name(self, code):
 		return self.language_names.get(code or "", (code or "?").upper())
 
 
 def build_catalog(rules=None, channels=None):
-	"""{"countries": [{id, name, flag, categories: [{id, name, icon, channels: [[name, sref]]}]}]}
+	"""{"countries": [{id, name, flag, flat, categories: [{id, name, icon, channels: [[name, sref]]}]}]}
 
-	Every country's first category is "All channels". Language groups with only a few channels
-	go into "Other countries", which is split by language instead of by category.
+	Poland and English come first, then the other European languages and then the rest
+	(biggest first), with channels in an unknown language last. Every country's first
+	category is "All channels"; small countries ("flat") have only that.
 	"""
 	rules = rules or Rules()
 	channels = free_channels() if channels is None else channels
 	grouped = {}  # country -> {category -> {sref: name}}
-	langs_of = {}  # sref -> language code, for Other countries
 	for sref, name, provider, langs in channels:
-		for cc, cat, lang in rules.classify(sref, name, provider, langs):
-			if cc not in rules.by_id:
-				cc = "other"
-			if cc == "other":
-				code = lang or next(iter(langs or []), None)
-				cat = "lang_" + (code or "unknown")
-				langs_of[sref] = code
+		for cc, cat in rules.classify(sref, name, provider, langs):
 			grouped.setdefault(cc, {}).setdefault(cat, {})[sref] = name
-	for cc in list(grouped):
-		if cc == "other" or cc in rules.always:
-			continue
-		count = len(set(s for cat in grouped[cc].values() for s in cat))
-		if count < rules.min_group:
-			code = (rules.by_id[cc].get("langs") or [cc])[0]
-			for cat, items in grouped.pop(cc).items():
-				grouped.setdefault("other", {}).setdefault("lang_" + code, {}).update(items)
-
+	top_order = [c["id"] for c in rules.countries if c.get("region") == "top"]
+	entries = []
+	for cc, cats in grouped.items():
+		info = rules.info(cc)
+		everything = {}
+		for items in cats.values():
+			everything.update(items)
+		region = Rules.REGIONS.get(info.get("region", "world"), 2)
+		place = top_order.index(cc) if cc in top_order else 0
+		entries.append(((region, place, -len(everything), info["name"].lower()), cc, info, cats, everything))
+	entries.sort(key=lambda e: e[0])
 	countries = []
-	for country in rules.countries:
-		cc = country["id"]
-		cats = grouped.get(cc)
-		if not cats:
-			continue
+	for key, cc, info, cats, everything in entries:
 		first = rules.first.get(cc, [])
 
 		def order(item, first=first):
 			low = item[0].lower()
 			return (first.index(low) if low in first else len(first), low, item[1])
 
-		everything = {}
-		for items in cats.values():
-			everything.update(items)
+		flat = len(everything) <= FLAT_MAX or cc == "other"
 		categories = [{"id": "all", "name": "All channels", "icon": "all",
 			"channels": sorted(([n, s] for s, n in everything.items()), key=order)}]
-		if cc == "other":
-			names = sorted((k for k in cats), key=lambda k: (k == "lang_unknown", rules.language_name(k[5:]).lower()))
-			for key in names:
-				label = "Other languages" if key == "lang_unknown" else rules.language_name(key[5:])
-				categories.append({"id": key, "name": label, "icon": "globe",
-					"channels": sorted(([n, s] for s, n in cats[key].items()), key=order)})
-		else:
+		if not flat:
 			for cat in rules.categories:
 				items = cats.get(cat["id"])
 				if items:
 					categories.append({"id": cat["id"], "name": cat["name"], "icon": cat.get("icon", "tv"),
 						"channels": sorted(([n, s] for s, n in items.items()), key=order)})
-		countries.append({"id": cc, "name": country["name"], "flag": country.get("flag", "world"), "categories": categories})
+			if len(categories) == 2:  # everything is in one category: no point splitting
+				categories = categories[:1]
+				flat = True
+		countries.append({"id": cc, "name": info["name"], "flag": info.get("flag", "world"), "flat": flat, "categories": categories})
 	return {"countries": countries}
 
 
@@ -658,19 +699,26 @@ def country_size(country):
 
 
 def write_bouquets(catalog):
-	"""Write a channel list per country (with a sub-list per category) and put them first in bouquets.tv."""
+	"""Write a channel list per country and put them first in bouquets.tv.
+
+	Big countries get a sub-list per category; small ("flat") ones list their channels directly.
+	"""
 	written = set()
 	tops = []
 	for country in catalog.get("countries", []):
 		cc = country["id"]
 		top = [b"#NAME " + _b(country["name"])]
-		for cat in country_categories(country):
-			name = category_file(cc, cat["id"])
-			lines = [b"#NAME " + _b(cat["name"])]
-			lines += [b"#SERVICE " + _b(sref) for _name, sref in cat["channels"]]
-			_write_lines(os.path.join(E2, name), lines)
-			written.add(name)
-			top.append(_b("#SERVICE " + BOUQUET_REF % name))
+		cats = country_categories(country)
+		if country.get("flat") and cats:
+			top += [b"#SERVICE " + _b(sref) for _name, sref in cats[0]["channels"]]
+		else:
+			for cat in cats:
+				name = category_file(cc, cat["id"])
+				lines = [b"#NAME " + _b(cat["name"])]
+				lines += [b"#SERVICE " + _b(sref) for _name, sref in cat["channels"]]
+				_write_lines(os.path.join(E2, name), lines)
+				written.add(name)
+				top.append(_b("#SERVICE " + BOUQUET_REF % name))
 		_write_lines(os.path.join(E2, country_file(cc)), top)
 		written.add(country_file(cc))
 		tops.append(_b("#SERVICE " + BOUQUET_REF % country_file(cc)))
@@ -690,6 +738,11 @@ def write_bouquets(catalog):
 				pass
 	eDVBDB.getInstance().reloadBouquets()
 	_refresh_lists()
+
+
+def is_flat(cc):
+	"""A small country's list holds its channels directly (no category sub-lists)."""
+	return not os.path.exists(os.path.join(E2, category_file(cc, "all")))
 
 
 def ensure_bouquets(force=False):
@@ -893,37 +946,17 @@ def _use_picon_folder(folder):
 	_refresh_lists()
 
 
-def _logo_index():
-	index = {}
-	for line in _read_lines(LOGO_INDEX):
-		if "=" in line and not line.startswith("#"):
-			key, name = line.split("=", 1)
-			index[key.strip().upper()] = name.strip()
-	return index
+def _picon_file(sref):
+	"""The logo file name enigma2 looks for first for a channel."""
+	return "_".join(sref.split(":")[:10]).upper() + ".png"
 
 
-def logo_jobs(srefs, index=None):
-	"""[(file name on the box, logo file in the picons project)] for the channels that have a logo."""
-	index = _logo_index() if index is None else index
-	jobs = []
-	seen = set()
-	for sref in srefs:
-		f = sref.split(":")
-		if len(f) < 10:
-			continue
-		name = index.get("_".join(f[3:7]).upper())
-		if not name and not f[6].upper().endswith("0000"):
-			name = index.get("_".join(f[3:6] + [f[6][:-4] + "0000"]).upper())
-		if name and re.match(r"^[\w.+-]+\.(svg|png)$", name):
-			filename = "_".join(f[:10]).upper() + "." + name.rsplit(".", 1)[1]
-			if filename not in seen:
-				seen.add(filename)
-				jobs.append((filename, name))
-	return jobs
+def logo_folders():
+	return [d for d in PICON_DIRS if os.path.isdir(d)]
 
 
-def _has_logo(folders, filename):
-	stem = filename.rsplit(".", 1)[0]
+def has_logo(folders, sref):
+	stem = "_".join(sref.split(":")[:10]).upper()
 	return any(os.path.exists(os.path.join(folder, stem + ext)) for folder in folders for ext in (".png", ".svg"))
 
 
@@ -936,68 +969,72 @@ def visible_channels():
 		if stype in TV_TYPES and channel_status(sref, has_ca, checks, free) in show]
 
 
-def _fetch_logo(name):
-	for attempt in range(3):
-		try:
-			return urlopen(Request(LOGO_URL + quote(name), headers={"User-Agent": "LumaTV"}), timeout=20).read()
-		except HTTPError as e:
-			if e.code != 429:  # 429: GitHub asks us to slow down
-				return None
-			time.sleep(20 * (attempt + 1))
-		except Exception:
-			time.sleep(2)
-	return None
+def _download(url, timeout=60):
+	return urlopen(Request(url + "?t=%d" % int(time.time()), headers={"User-Agent": "LumaTV"}), timeout=timeout).read()
 
 
-def download_logos(srefs):
-	"""Runs in a worker thread: fetches missing logos. Returns (added, already there, with a logo, folder)."""
-	jobs = logo_jobs(srefs)
+def install_logo_pack(srefs):
+	"""Runs in a worker thread: puts Luma TV's logo for each channel on the box.
+
+	The pack (tools/make_logo_pack.py) has every Hot Bird logo already fitted on a 220x132
+	tile, so logos are never stretched and dark ones stay readable. Returns
+	(logos written, channels with a logo, folder, pack version).
+	"""
+	meta = json.loads(_u(_download(LOGO_META, 20)))
+	data = _download(LOGO_PACK, 120)
+	if hashlib.sha256(data).hexdigest() != meta.get("sha256"):
+		raise ValueError("The logo download was incomplete. Please try again.")
+	tar = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
+	index = {}
+	for line in _u(tar.extractfile("index.txt").read()).splitlines():
+		if "=" in line:
+			key, name = line.split("=", 1)
+			index[key.strip().upper()] = name.strip()
+	jobs = []
+	for sref in srefs:
+		f = sref.split(":")
+		if len(f) < 10:
+			continue
+		name = index.get("_".join(f[3:7]).upper())
+		if not name and not f[6].upper().endswith("0000"):
+			name = index.get("_".join(f[3:6] + [f[6][:-4] + "0000"]).upper())
+		if name and re.match(r"^[\w.+-]+$", name):
+			jobs.append((_picon_file(sref), name))
 	if not jobs:
-		return 0, 0, 0, None
-	folders = [d for d in PICON_DIRS if os.path.isdir(d)]
-	todo = [job for job in jobs if not _has_logo(folders, job[0])]
-	have = len(jobs) - len(todo)
-	if not todo:
-		return 0, have, len(jobs), folders[0] if folders else None
-	target = picon_target(len(todo) * 60 * 1024)
+		return 0, 0, None, meta.get("version")
+	target = picon_target(len(jobs) * 4 * 1024)
 	_makedirs(target)
-	added = [0]
-	lock = threading.Lock()
-
-	def worker():
-		while True:
-			with lock:
-				if not todo:
-					return
-				filename, name = todo.pop()
-			data = _fetch_logo(name)
-			if not data or len(data) > 300 * 1024:  # very large pictures make the channel list slow
-				continue
-			if not (data[:4] == b"\x89PNG" or b"<svg" in data[:4096]):
-				continue
-			try:
-				_write_bytes(os.path.join(target, filename), data)
-			except (IOError, OSError) as e:
-				_log("logo not saved:", filename, e)
-				continue
-			with lock:
-				added[0] += 1
-
-	workers = [threading.Thread(target=worker) for _ in range(3)]
-	for w in workers:
-		w.start()
-	for w in workers:
-		w.join()
-	return added[0], have, len(jobs), target
+	written = 0
+	for filename, name in jobs:
+		try:
+			member = tar.extractfile("logos/%s.png" % name)
+		except KeyError:
+			continue
+		png = member.read() if member else b""
+		if png[:4] != b"\x89PNG":
+			continue
+		dest = os.path.join(target, filename)
+		try:
+			with open(dest, "rb") as f:
+				same = f.read() == png
+		except (IOError, OSError):
+			same = False
+		if not same:
+			_write_bytes(dest, png)
+			written += 1
+		old_svg = dest[:-4] + ".svg"  # a raw logo from an older version
+		if os.path.exists(old_svg):
+			os.remove(old_svg)
+	return written, len(jobs), target, meta.get("version")
 
 
 _logo_busy = [False]
 
 
 def get_logos(session, notify="popup"):
-	"""Download logos for the channels in the lists, in the background.
+	"""Fetch Luma TV's logos for every channel on this dish, in the background.
 
-	notify: "popup" (a short note when it's done), "box" (a message, when asked from the menu) or None.
+	notify: "popup" (a short note when done), "box" (a message, when asked from the menu) or None.
 	"""
 	if _logo_busy[0]:
 		if notify == "box":
@@ -1007,33 +1044,33 @@ def get_logos(session, notify="popup"):
 	config.plugins.lumatv.logos_last.value = time.strftime("%Y-%m-%d")
 	_save(config.plugins.lumatv.logos_last)
 	if notify == "box":
-		_show(session, "Downloading channel logos. This takes a few minutes - you can carry on watching.", 8)
-	job = threads.deferToThread(download_logos, visible_channels())
+		_show(session, "Getting the channel logos. This takes about a minute - you can carry on watching.", 8)
+	srefs = [s[0] for s in read_services() if s[5] in TV_TYPES]
+	job = threads.deferToThread(install_logo_pack, srefs)
 
 	def done(result):
 		_logo_busy[0] = False
-		added, have, total, folder = result
-		_log("logos: %d added, %d already there, %d channels have one" % (added, have, total))
-		if folder and (added or have):
+		written, total, folder, version = result
+		_log("logos: %d written, %d channels have a logo, pack %s" % (written, total, version))
+		if version:
+			config.plugins.lumatv.logo_pack.value = version
+			_save(config.plugins.lumatv.logo_pack)
+		if folder:
 			_use_picon_folder(folder)
 		if notify == "box":
 			if not total:
 				text = "No logos were found for your channels."
-			elif added:
-				text = "Added %d channel logos. %d of your channels now have one." % (added, added + have)
-			elif have >= total:
-				text = "Your channels already have their logos (%d)." % have
 			else:
-				text = "Couldn't download the logos.\n\nCheck the box is connected to the internet, then try again."
+				text = "Done. %d of your channels have a logo." % total
 			_show(session, text, 10)
-		elif notify and added:
-			_popup("Added %d channel logos." % added, 8, "LumaLogos")
+		elif notify and written:
+			_popup("Channel logos updated (%d)." % written, 8, "LumaLogos")
 
 	def failed(failure):
 		_logo_busy[0] = False
 		_log("logos failed:", failure.getErrorMessage())
 		if notify == "box":
-			_show(session, "Couldn't download the logos.\n\n%s" % failure.getErrorMessage(), 15, MessageBox.TYPE_ERROR)
+			_show(session, "Couldn't get the logos.\n\nCheck the box is connected to the internet, then try again.\n\n%s" % failure.getErrorMessage(), 15, MessageBox.TYPE_ERROR)
 
 	job.addCallbacks(done, failed)
 
@@ -1043,13 +1080,12 @@ def auto_logos(session):
 
 
 def logos_summary():
-	folders = [d for d in PICON_DIRS if os.path.isdir(d)]
 	if _logo_busy[0]:
 		return "downloading"
+	folders = logo_folders()
 	if not folders:
 		return "none yet"
-	jobs = logo_jobs(visible_channels())
-	return "%d channels" % sum(1 for filename, name in jobs if _has_logo(folders, filename))
+	return "%d channels" % sum(1 for sref in visible_channels() if has_logo(folders, sref))
 
 
 # ---------------------------------------------------------------- fit to screen (TV overscan)
@@ -1229,9 +1265,9 @@ class LumaList(Screen):
 		<widget source="hint" render="Label" position="20,690" size="960,50" font="Regular;28" halign="left" valign="center"/>
 	</screen>"""
 
-	def __init__(self, session, title, build, select, hint=HINT, menu=None):
+	def __init__(self, session, title, build, select, hint=HINT, menu=None, layout=None):
 		Screen.__init__(self, session)
-		self.skinName = ["LumaList"]
+		self.skinName = ["LumaInfo", "LumaList"] if layout == "info" else ["LumaList"]
 		self.build = build
 		self.select = select
 		self.menu_action = menu
@@ -1265,8 +1301,8 @@ class LumaList(Screen):
 	def menu(self):
 		self.finish(self.menu_action)
 
-	def open_child(self, title, build, select, hint=HINT):
-		self.session.openWithCallback(self.child_closed, LumaList, title, build, select, hint)
+	def open_child(self, title, build, select, hint=HINT, layout=None):
+		self.session.openWithCallback(self.child_closed, LumaList, title, build, select, hint, None, layout)
 
 	def child_closed(self, result=None):
 		if isinstance(result, tuple) and result and result[0] == "done":
@@ -1301,6 +1337,148 @@ def _play(nav, ref):
 			continue
 
 
+_sizes_seen = [False]  # set once this box has reported a picture size, so "no picture" can be trusted
+_check_running = [False]
+
+
+def probe_service(session, zapped, pmt_cached=False, picture_wait=5.0):
+	"""(status, languages) of the channel that's playing, or (None, None) while still waiting.
+
+	status: free, locked, dead (service not found), empty (no picture), nosignal or busy.
+	picture_wait: seconds to wait for a picture before calling a free channel empty (0: don't).
+	"""
+	from enigma import eDVBServicePMTHandler as H
+	service = session.nav.getCurrentService()
+	info = service and service.info()
+	if not info:
+		return None, None
+	state = info.getInfo(iServiceInformation.sDVBState)
+	if state in (H.eventNoPATEntry, H.eventNoPMT):
+		return "dead", None
+	if state in (H.eventNoPAT, H.eventTuneFailed, H.eventMisconfiguration):
+		return "nosignal", None
+	if state == H.eventNoResources:
+		return "busy", None
+	# enigma2 first reports the PIDs it remembers from last time (no PMT PID, no encryption
+	# info); only the channel's real programme table has a PMT PID.
+	if info.getInfo(iServiceInformation.sPMTPID) <= 0:
+		return None, None
+	now = time.time()
+	if pmt_cached and now < zapped + 2.0:
+		return None, None  # lamedb remembers this channel's PMT PID too: give the real table time to arrive
+	langs = []
+	tracks = service.audioTracks()
+	for i in range(tracks.getNumberOfTracks() if tracks else 0):
+		code = norm_lang(tracks.getTrackInfo(i).getLanguage())
+		if code and code not in langs:
+			langs.append(code)
+	langs = langs[:3]
+	if info.getInfo(iServiceInformation.sIsCrypted) == 1:
+		return "locked", langs
+	if info.getInfo(iServiceInformation.sVideoPID) <= 0:
+		return "empty", langs  # no picture at all: a data or radio service
+	if picture_wait:
+		if info.getInfo(iServiceInformation.sVideoWidth) > 0:
+			_sizes_seen[0] = True
+		elif _sizes_seen[0]:
+			if now < zapped + picture_wait:
+				return None, None
+			return "empty", langs  # the picture never started
+		elif now < zapped + 3.0:
+			return None, None  # give the first channels a moment, in case this box reports picture sizes
+	return "free", langs
+
+
+def note_status(sref, status, langs=None, name=None):
+	"""Record what a channel did when it was watched; update the lists if that changes them."""
+	if status not in DECIDED:
+		return False
+	results = load_checks()
+	old = results.get(sref, {})
+	if old.get("s") == status:
+		return False
+	entry = {"s": status, "n": name or old.get("n", ""), "t": int(time.time())}
+	if langs or old.get("l"):
+		entry["l"] = langs or old.get("l")
+	results[sref] = entry
+	save_checks(results)
+	_log("channel %s: %s -> %s" % (entry["n"] or sref, old.get("s"), status))
+	if "free" in (status, old.get("s")) or status in ("dead", "empty"):
+		lists_changed_soon()
+	return True
+
+
+_lists_pending = [False]
+
+
+def lists_changed_soon():
+	"""Rebuild the lists a few seconds later (once, however many channels changed)."""
+	if _lists_pending[0]:
+		return
+	_lists_pending[0] = True
+
+	def update():
+		_lists_pending[0] = False
+		try:
+			apply_hiding(config.plugins.lumatv.hide_locked.value)
+			ensure_bouquets()
+		except Exception as e:
+			_log("lists update failed:", e)
+
+	later(4, update)
+
+
+class LiveCheck(object):
+	"""Keeps the lists honest while you watch.
+
+	When you switch to a channel, Luma TV looks at what it really does. A "free" channel that
+	has become paid (some are free only for a while) or that turns out to be a data or
+	"service not found" channel is taken out of the lists; a paid one that has become free
+	goes in.
+	"""
+
+	def __init__(self, session):
+		self.session = session
+		self.sref = None
+		self.zapped = 0
+		try:
+			session.nav.event.append(self.event)
+		except Exception as e:
+			_log("live check not started:", e)
+
+	def event(self, what):
+		try:
+			from enigma import iPlayableService
+			if what != iPlayableService.evStart or _check_running[0]:
+				return
+			sref = playing_sref(self.session)
+			if not sref or not is_tv_sref(sref):
+				return  # radio, streams and recordings are left alone
+			self.sref = sref
+			self.zapped = time.time()
+			later(1.0, self.poll, self.sref)
+		except Exception as e:
+			_log("live check:", e)
+
+	def poll(self, sref):
+		if sref != self.sref or _check_running[0] or Screens.Standby.inStandby:
+			return
+		try:
+			status, langs = probe_service(self.session, self.zapped, picture_wait=0)
+		except Exception as e:
+			_log("live check failed:", e)
+			return
+		if status is None:
+			if time.time() < self.zapped + 12:
+				later(0.5, self.poll, sref)
+			return
+		if status in DECIDED:
+			name = _service_name(sref)
+			if ADULT.search(name or u""):
+				return  # never sorted into the lists
+			note_status(sref, status, langs, name)
+
+
 class ChannelCheck(Screen):
 	"""Tunes each channel once and records free / locked / dead and the sound language.
 
@@ -1330,7 +1508,7 @@ class ChannelCheck(Screen):
 		self.services = services
 		self.total = max(1, total or len(services))
 		self.before = self.total - len(services)  # checked in an earlier run
-		self.counts = {"free": 0, "locked": 0, "dead": 0, "other": 0}
+		self.counts = {"free": 0, "locked": 0, "dead": 0, "empty": 0, "other": 0}
 		self.counts.update(counts or {})
 		self["title"] = StaticText("Checking your channels")
 		self["percent"] = StaticText("")
@@ -1372,6 +1550,7 @@ class ChannelCheck(Screen):
 				self.muted = True
 		except Exception as e:
 			_log("couldn't turn the sound off:", e)
+		_check_running[0] = True
 		_log("channel check: %d to check, %d done before, %d in all" % (len(services), self.before, self.total))
 		self.show_progress(None)
 		later(1.0, self.next)
@@ -1395,7 +1574,7 @@ class ChannelCheck(Screen):
 		self["status"].text = "%d of %d channels   |   %s" % (done, self.total, eta)
 		self["free"].text = "%d free" % self.counts["free"]
 		self["paid"].text = "%d paid" % self.counts["locked"]
-		self["dead"].text = "%d not working" % self.counts["dead"]
+		self["dead"].text = "%d not working" % (self.counts["dead"] + self.counts.get("empty", 0))
 
 	def record(self, sref, name, status, langs=None):
 		old = self.results.get(sref, {}).get("s")
@@ -1445,32 +1624,7 @@ class ChannelCheck(Screen):
 
 	def probe(self):
 		"""(status, languages), or (None, None) while still waiting."""
-		from enigma import eDVBServicePMTHandler as H
-		service = self.session.nav.getCurrentService()
-		info = service and service.info()
-		if not info:
-			return None, None
-		state = info.getInfo(iServiceInformation.sDVBState)
-		if state in (H.eventNoPATEntry, H.eventNoPMT):
-			return "dead", None
-		if state in (H.eventNoPAT, H.eventTuneFailed, H.eventMisconfiguration):
-			return "nosignal", None
-		if state == H.eventNoResources:
-			return "busy", None
-		# enigma2 first reports the PIDs it remembers from last time (no PMT PID, no encryption
-		# info); only the channel's real programme table has a PMT PID.
-		if info.getInfo(iServiceInformation.sPMTPID) <= 0:
-			return None, None
-		if self.pmt_cached and time.time() < self.zapped + 2.0:
-			return None, None  # lamedb remembers this channel's PMT PID too: give the real table time to arrive
-		langs = []
-		tracks = service.audioTracks()
-		for i in range(tracks.getNumberOfTracks() if tracks else 0):
-			code = norm_lang(tracks.getTrackInfo(i).getLanguage())
-			if code and code not in langs:
-				langs.append(code)
-		crypted = info.getInfo(iServiceInformation.sIsCrypted) == 1
-		return ("locked" if crypted else "free"), langs[:3]
+		return probe_service(self.session, self.zapped, self.pmt_cached)
 
 	def poll(self):
 		if self.ended:
@@ -1556,6 +1710,7 @@ class ChannelCheck(Screen):
 			later(1.0, self.end, text, save, complete)
 			return
 		self.ended = True
+		_check_running[0] = False
 		_log("channel check ended: %d of %d done, complete=%s" % (self.before + self.index, self.total, complete))
 		self.restore()
 		if save:
@@ -1589,7 +1744,7 @@ def check_progress():
 	everything = check_candidates()
 	results = load_checks()
 	left = []
-	counts = {"free": 0, "locked": 0, "dead": 0}
+	counts = {"free": 0, "locked": 0, "dead": 0, "empty": 0}
 	for item in everything:
 		status = results.get(item[0], {}).get("s")
 		if status in DECIDED:
@@ -1642,17 +1797,43 @@ def start_check(session):
 			"Carry on checking your channels?\n\n%d of %d are done, %d to go (about %s)." % (done, len(everything), len(left), _minutes(len(left))),
 			MessageBox.TYPE_YESNO)
 	else:
+		free = free_to_recheck(everything)
 		choices = [("Check every channel again (about %s)" % _minutes(len(everything)), "all")]
+		if free:
+			choices.insert(0, ("Check the %d free channels again (about %s)" % (len(free), _minutes(len(free))), "free"))
 		if left:
 			choices.insert(0, ("Check the %d channels without a result (about %s)" % (len(left), _minutes(len(left))), "left"))
 
 		def chosen(choice):
 			if choice and choice[1] == "left":
 				run_check(session, left, len(everything), counts)
+			elif choice and choice[1] == "free":
+				run_check(session, free, len(free), None)
 			elif choice:
 				run_check(session, everything, len(everything), None)
 
 		session.openWithCallback(chosen, ChoiceBox, title="Your channels were checked on %s." % _check_day(), list=choices)
+
+
+def free_to_recheck(everything=None):
+	"""The channels the last check found free, in check order."""
+	everything = check_candidates() if everything is None else everything
+	results = load_checks()
+	return [item for item in everything if results.get(item[0], {}).get("s") == "free"]
+
+
+def offer_recheck(session):
+	"""Once, after updating to 1.4: the check can now spot channels that show nothing."""
+	free = free_to_recheck()
+	config.plugins.lumatv.recheck_offered.value = True
+	_save(config.plugins.lumatv.recheck_offered)
+	if not free:
+		return
+	session.openWithCallback(lambda yes: yes and run_check(session, free, len(free), None), MessageBox,
+		"Luma TV %s is installed (see Luma TV settings > What's new).\n\n"
+		"It can now spot channels that show nothing - like DATA - and channels that have become paid.\n\n"
+		"Check your %d free channels again? It takes about %s." % (installed_version(), len(free), _minutes(len(free))),
+		MessageBox.TYPE_YESNO)
 
 
 def _check_day():
@@ -1685,7 +1866,8 @@ def show_in_list(session, csel, target, show=True):
 				csel.recallBouquetMode()
 			csel.enterPath(csel.bouquet_root)
 			csel.enterPath(eServiceReference(BOUQUET_REF % country_file(cc)))
-			csel.enterPath(eServiceReference(BOUQUET_REF % category_file(cc, cat)))
+			if not is_flat(cc):
+				csel.enterPath(eServiceReference(BOUQUET_REF % category_file(cc, cat)))
 	except Exception as e:
 		print("[LumaTV] couldn't open that list:", e)
 	if opened_here and show:
@@ -1728,6 +1910,9 @@ def open_countries(session, csel=None, parent=None):
 			screen.finish(lambda: show_in_list(session, csel, "fav"))
 		elif kind == "allflags":
 			open_all_flags(session, csel, screen, catalog)
+		elif country.get("flat") or len(country_categories(country)) < 2:
+			cc = country["id"]
+			screen.finish(lambda: show_in_list(session, csel, (cc, "all")))
 		else:
 			open_categories(screen, session, csel, country)
 
@@ -1782,35 +1967,70 @@ def open_all_flags(session, csel=None, parent=None, catalog=None):
 		open_root(session, "All free channels", build, select, hint)
 
 
+def _service_name(sref):
+	try:
+		from enigma import eServiceCenter
+		ref = eServiceReference(sref)
+		info = eServiceCenter.getInstance().info(ref)
+		return clean_name(info.getName(ref)) if info else u""
+	except Exception:
+		return u""
+
+
+def playing_sref(session):
+	"""The TV channel being watched (short reference), or None."""
+	try:
+		ref = session.nav.getCurrentlyPlayingServiceReference()
+		sref = ref and ref.toString()
+		return short_sref(sref) if sref and sref.startswith("1:0:") else None
+	except Exception:
+		return None
+
+
+def ask_hide_channel(session, sref, done=None):
+	"""Ask, then hide. done(then) closes the menus first; the note is shown once they're closed."""
+	name = _service_name(sref) or u"this channel"
+
+	def answered(yes):
+		if yes:
+			hide_channel(sref)
+			note = lambda: _show(session, u"%s is hidden.\n\nYou can bring it back in Luma TV settings > Channels > Hidden channels." % name, 6)
+			if done:
+				done(note)
+			else:
+				note()
+
+	session.openWithCallback(answered, MessageBox, _n(u"Hide %s?\n\nIt won't be in any channel list." % name), MessageBox.TYPE_YESNO)
+
+
 def open_home(session, all_settings):
 	def build():
-		return [
+		rows = [
 			("Channels", "", "tv", "channels"),
 			("TV guide", "", "guide", "guide"),
 			("Recordings", "", "rec", "recordings"),
-			("Timers", "", "timer", "timers"),
+		]
+		sref = playing_sref(session)
+		if sref:
+			rows.append(("Hide this channel", _service_name(sref), "lock", ("hide", sref)))
+		rows += [
 			("Luma TV settings", "", "luma", "luma"),
 			("Fit to screen", "", "buttons", "fit"),
 			("All settings", "", "gear", "settings"),
 			("Standby / restart", "", "power", "power"),
 		]
+		return rows
 
 	def select(screen, key):
 		infobar = _infobar()
 		if key == "channels":
 			open_countries(session, parent=screen)
 		elif key == "guide":
-			def guide():
-				for name in ("openMultiServiceEPG", "showDefaultEPG", "openEventView"):
-					if hasattr(infobar, name):
-						getattr(infobar, name)()
-						return
-			screen.finish(guide)
+			screen.finish(lambda: open_guide(session))
 		elif key == "recordings":
 			screen.finish(lambda: infobar.showMovies())
-		elif key == "timers":
-			from Screens.TimerEdit import TimerEditList
-			session.open(TimerEditList)
+		elif isinstance(key, tuple) and key[0] == "hide":
+			ask_hide_channel(session, key[1], screen.finish)
 		elif key == "luma":
 			open_settings(session, parent=screen)
 		elif key == "fit":
@@ -1821,6 +2041,247 @@ def open_home(session, all_settings):
 			open_power(session, screen)
 
 	open_root(session, "Home", build, select, "OK  select        EXIT  back        MENU  all settings", all_settings)
+
+
+# ---------------------------------------------------------------- TV guide
+
+GUIDE_HINT = u"OK  watch        LEFT / RIGHT  earlier / later        INFO  more        EXIT  back"
+_guide_picons = {}
+
+
+def _clock(t):
+	return time.strftime("%H:%M", time.localtime(t))
+
+
+def picon_pixmap(sref):
+	if sref not in _guide_picons:
+		path = None
+		try:
+			from Components.Renderer.Picon import getPiconName
+			path = getPiconName(sref)
+		except Exception:
+			pass
+		_guide_picons[sref] = LoadPixmap(path) if path and os.path.exists(path) else None
+	return _guide_picons[sref]
+
+
+def epg_events(srefs, when=None):
+	"""{sref: (programme, next programme)}, each (begin, duration, title, short text, long text) or None."""
+	from enigma import eEPGCache
+	epg = eEPGCache.getInstance()
+	t = int(when) if when else -1
+	current = {}
+	try:
+		for row in epg.lookupEvent(["RIBDTSE"] + [(s, 0, t) for s in srefs]) or []:
+			if row and len(row) >= 7 and row[1]:
+				current[short_sref(row[0])] = tuple(row[2:7])
+	except Exception as e:
+		_log("guide:", e)
+	following = {}
+	query = [(s, 1, current[s][0]) for s in srefs if s in current]
+	if query:
+		try:
+			for row in epg.lookupEvent(["RIBDTSE"] + query) or []:
+				if row and len(row) >= 7 and row[1]:
+					following[short_sref(row[0])] = tuple(row[2:7])
+		except Exception as e:
+			_log("guide:", e)
+	return dict((s, (current.get(s), following.get(s))) for s in srefs)
+
+
+def guide_country(catalog, sref):
+	"""The country whose list has the channel being watched (otherwise the first)."""
+	countries = catalog.get("countries", [])
+	for country in countries:
+		cats = country_categories(country)
+		if cats and any(s == sref for n, s in cats[0]["channels"]):
+			return country
+	return countries[0] if countries else None
+
+
+class LumaGuide(Screen):
+	"""A simple TV guide: what's on each channel now and next, with the details alongside."""
+	skin = """
+	<screen name="LumaGuide" position="fill" flags="wfNoBorder" backgroundColor="#100A0F1C">
+		<widget source="title" render="Label" position="110,80" size="1100,70" font="Regular;48" transparent="1"/>
+		<widget source="when" render="Label" position="1300,90" size="500,50" font="Regular;36" halign="right" transparent="1"/>
+		<widget source="list" render="Listbox" position="100,176" size="1060,768" scrollbarMode="showOnDemand" transparent="1">
+			<convert type="TemplatedMultiContent">
+				{"template": [
+					MultiContentEntryPixmapAlphaBlend(pos = (14,12), size = (120,72), png = 5, flags = 92),
+					MultiContentEntryText(pos = (150,6), size = (880,30), font = 1, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 0),
+					MultiContentEntryText(pos = (150,34), size = (880,40), font = 0, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 1),
+					MultiContentEntryProgress(pos = (150,80), size = (160,6), percent = -3, borderWidth = 0),
+					MultiContentEntryText(pos = (330,70), size = (700,26), font = 2, flags = RT_HALIGN_LEFT|RT_VALIGN_CENTER, text = 2)
+				],
+				"fonts": [gFont("Regular",32), gFont("Regular",24), gFont("Regular",22)],
+				"itemHeight": 96
+				}
+			</convert>
+		</widget>
+		<widget source="event" render="Label" position="1200,176" size="600,100" font="Regular;36" transparent="1"/>
+		<widget source="time" render="Label" position="1200,282" size="600,40" font="Regular;28" transparent="1"/>
+		<widget source="progress" render="Progress" position="1200,330" size="600,8" borderWidth="1" transparent="1"/>
+		<widget source="description" render="Label" position="1200,360" size="600,480" font="Regular;28" transparent="1"/>
+		<widget source="next" render="Label" position="1200,860" size="600,80" font="Regular;28" transparent="1"/>
+		<widget source="hint" render="Label" position="110,960" size="1450,44" font="Regular;28" transparent="1"/>
+		<widget source="key_blue" render="Label" position="1580,960" size="230,44" font="Regular;28" foregroundColor="#004D8DFF" transparent="1"/>
+	</screen>"""
+
+	def __init__(self, session, country=None):
+		Screen.__init__(self, session)
+		self.skinName = ["LumaGuide"]
+		self.catalog = build_catalog()
+		self.playing = playing_sref(session)
+		self.country = country or guide_country(self.catalog, self.playing)
+		self.offset = 0  # hours from now
+		self.first_fill = True
+		self["list"] = List([])
+		self["title"] = StaticText("")
+		self["when"] = StaticText("")
+		self["event"] = StaticText("")
+		self["time"] = StaticText("")
+		self["progress"] = Progress(value=0, range=100)
+		self["description"] = StaticText("")
+		self["next"] = StaticText("")
+		self["hint"] = StaticText(_n(GUIDE_HINT))
+		self["key_blue"] = StaticText("Countries")
+		self["actions"] = ActionMap(["OkCancelActions", "DirectionActions", "EPGSelectActions"], {
+			"ok": self.watch,
+			"cancel": self.close,
+			"left": lambda: self.shift(-1),
+			"right": lambda: self.shift(1),
+			"prevDay": lambda: self.shift(-24),
+			"nextDay": lambda: self.shift(24),
+			"info": self.more,
+			"blue": self.pick_country,
+			"nextBouquet": lambda: self.step_country(1),
+			"prevBouquet": lambda: self.step_country(-1),
+		}, -1)
+		self["list"].onSelectionChanged.append(self.selected)
+		self.onLayoutFinish.append(self.fill)
+		self.onClose.append(_guide_picons.clear)
+
+	def fill(self):
+		country = self.country
+		channels = [(s, n) for n, s in (country_categories(country)[0]["channels"] if country else [])]
+		self.when = None
+		if self.offset:
+			self.when = int(time.time()) // 3600 * 3600 + self.offset * 3600
+		events = epg_events([s for s, n in channels], self.when)
+		index = self["list"].getIndex() if self["list"].list else 0
+		rows = [self.row(s, n, *events.get(s, (None, None))) for s, n in channels]
+		self["list"].setList(rows)
+		if self.first_fill:
+			self.first_fill = False
+			index = next((i for i, (s, n) in enumerate(channels) if s == self.playing), 0)
+		if rows:
+			self["list"].setIndex(min(index, len(rows) - 1))
+		title = u"TV guide  ·  %s" % (_u(country["name"]) if country else u"no channels yet")
+		self["title"].text = _n(title)
+		self.setTitle(_n(title))
+		if not self.when:
+			self["when"].text = "Now"
+		elif self.offset < 24 and time.localtime(self.when).tm_mday == time.localtime(time.time()).tm_mday:
+			self["when"].text = "Today " + _clock(self.when)
+		else:
+			self["when"].text = time.strftime("%a %d %b  %H:%M", time.localtime(self.when))
+		self.selected()
+
+	def row(self, sref, name, now_ev, next_ev):
+		percent = 0
+		if now_ev:
+			begin, duration, title, short, extended = now_ev
+			end = begin + duration
+			t = time.time()
+			if begin <= t < end:
+				timeline = u"%s – %s     %d min left" % (_clock(begin), _clock(end), int((end - t) / 60) + 1)
+				percent = int(100 * (t - begin) / max(1, duration))
+			else:
+				timeline = u"%s – %s" % (_clock(begin), _clock(end))
+			title = _u(title or u"")
+		else:
+			title, timeline = u"No programme information", u""
+		if next_ev:
+			timeline += u"     Next  %s  %s" % (_clock(next_ev[0]), _u(next_ev[2] or u""))
+		return (_n(name), _n(title), _n(timeline), percent, u"", picon_pixmap(sref), (sref, now_ev, next_ev))
+
+	def selected(self):
+		current = self["list"].getCurrent()
+		if not current:
+			for key in ("event", "time", "description", "next"):
+				self[key].text = ""
+			self["event"].text = "No channels here yet"
+			return
+		sref, now_ev, next_ev = current[6]
+		if now_ev:
+			begin, duration, title, short, extended = now_ev
+			end = begin + duration
+			t = time.time()
+			when = u"%s – %s" % (_clock(begin), _clock(end))
+			if begin <= t < end:
+				when += u"     %d min left" % (int((end - t) / 60) + 1)
+			self["event"].text = _n(_u(title or u""))
+			self["time"].text = _n(when)
+			self["progress"].value = current[3]
+			text = u"\n\n".join(_u(x) for x in (short, extended) if x and _u(x) != _u(title or u""))
+			self["description"].text = _n(text or u"No description.")
+		else:
+			self["event"].text = _n(current[0])
+			self["time"].text = ""
+			self["progress"].value = 0
+			self["description"].text = "No programme information for this channel."
+		self["next"].text = _n(u"Next   %s   %s" % (_clock(next_ev[0]), _u(next_ev[2] or u""))) if next_ev else ""
+
+	def shift(self, hours):
+		self.offset = max(0, min(7 * 24, self.offset + hours))
+		self.fill()
+
+	def watch(self):
+		current = self["list"].getCurrent()
+		if current and self.country:
+			zap_to(self.session, current[6][0], self.country["id"])
+		self.close()
+
+	def more(self):
+		current = self["list"].getCurrent()
+		if not current or not current[6][1]:
+			return
+		begin, duration, title, short, extended = current[6][1]
+		text = u"%s\n%s, %s – %s\n\n%s" % (_u(title or u""), time.strftime("%A %d %B", time.localtime(begin)), _clock(begin), _clock(begin + duration),
+			u"\n\n".join(_u(x) for x in (short, extended) if x) or u"No description.")
+		self.session.open(MessageBox, _n(text), MessageBox.TYPE_INFO)
+
+	def step_country(self, direction):
+		countries = self.catalog.get("countries", [])
+		if not countries:
+			return
+		ids = [c["id"] for c in countries]
+		i = ids.index(self.country["id"]) if self.country and self.country["id"] in ids else 0
+		self.country = countries[(i + direction) % len(countries)]
+		self.first_fill = True
+		self.fill()
+
+	def pick_country(self):
+		countries = self.catalog.get("countries", [])
+
+		def build():
+			return [(c["name"], "%d channels" % country_size(c), "flag_" + c.get("flag", "world"), c["id"]) for c in countries]
+
+		def select(screen, cc):
+			screen.close(("guide", cc))
+
+		def chosen(result=None):
+			if isinstance(result, tuple) and result[0] == "guide":
+				self.country = next((c for c in countries if c["id"] == result[1]), self.country)
+				self.first_fill = True
+				self.fill()
+
+		self.session.openWithCallback(chosen, LumaList, "Guide for which country?", build, select)
+
+
+def open_guide(session, country=None):
+	session.open(LumaGuide, country)
 
 
 def open_power(session, parent):
@@ -1855,7 +2316,8 @@ def open_settings(session, parent=None):
 			("Channels", "", "tv", "channels"),
 			("Screen and look", "", "buttons", "look"),
 			("Updates", "version %s" % installed_version(), "update", "updates"),
-			("About", "", "info", "about"),
+			("What's new", "", "news", "whatsnew"),
+			("About this box", "", "info", "about"),
 		]
 
 	def select(screen, key):
@@ -1865,13 +2327,288 @@ def open_settings(session, parent=None):
 			open_look_settings(session, screen)
 		elif key == "updates":
 			open_update_settings(session, screen, updater)
+		elif key == "whatsnew":
+			open_whats_new(session, screen)
 		elif key == "about":
-			session.open(MessageBox, "%s %s\n\nA modern TV-style interface for OpenPLi.\nUpdates come from github.com/%s" % (NAME, installed_version(), REPO), MessageBox.TYPE_INFO)
+			open_about(session, screen)
 
 	if parent:
 		parent.open_child("Luma TV settings", build, select)
 	else:
 		open_root(session, "Luma TV settings", build, select)
+
+
+# ---------------------------------------------------------------- about this box, what's new
+
+def _read_first(paths):
+	for path in paths:
+		try:
+			with open(path) as f:
+				value = f.read().strip()
+			if value:
+				return value
+		except (IOError, OSError):
+			pass
+	return ""
+
+
+def _box_name():
+	try:
+		from Components.SystemInfo import BoxInfo
+		name = "%s %s" % (BoxInfo.getItem("displaybrand") or "", BoxInfo.getItem("displaymodel") or "")
+		if name.strip():
+			return name.strip()
+	except Exception:
+		pass
+	return _read_first(("/proc/stb/info/model", "/proc/stb/info/boxtype")) or "Receiver"
+
+
+def _image_name():
+	try:
+		from Components.SystemInfo import BoxInfo
+		distro = BoxInfo.getItem("displaydistro") or BoxInfo.getItem("distro") or "OpenPLi"
+		version = BoxInfo.getItem("imageversion") or ""
+		return ("%s %s" % (distro, version)).strip()
+	except Exception:
+		return "OpenPLi"
+
+
+def _tuner_name():
+	try:
+		from Components.NimManager import nimmanager
+		nims = nimmanager.nimList()
+		if nims:
+			return nims[0].split(":", 1)[-1].strip()
+	except Exception:
+		pass
+	return "satellite tuner"
+
+
+def _network_text():
+	ip = local_ip()
+	if not ip:
+		return "not connected"
+	if _read_first(("/sys/class/net/wlan0/operstate",)) == "up":
+		quality = ""
+		try:
+			with open("/proc/net/wireless") as f:
+				for line in f:
+					if line.strip().startswith("wlan0:"):
+						quality = "  ·  signal %d%%" % min(100, int(float(line.split()[2].strip(".")) * 100 / 70))
+		except (IOError, OSError, ValueError, IndexError):
+			pass
+		return u"Wi-Fi  ·  %s%s" % (ip, quality)
+	return u"cable  ·  %s" % ip
+
+
+def _uptime_text():
+	try:
+		seconds = int(float(_read_first(("/proc/uptime",)).split()[0]))
+	except (ValueError, IndexError):
+		return "?"
+	days, hours, minutes = seconds // 86400, seconds % 86400 // 3600, seconds % 3600 // 60
+	if days:
+		return "%d day%s %d hour%s" % (days, "s" if days != 1 else "", hours, "s" if hours != 1 else "")
+	return "%d hour%s %d min" % (hours, "s" if hours != 1 else "", minutes)
+
+
+def _temperature_text():
+	value = _read_first(("/proc/stb/sensors/temp0/value", "/proc/stb/fp/temp_sensor", "/proc/stb/fp/temp_sensor_avs", "/sys/class/thermal/thermal_zone0/temp"))
+	try:
+		number = float(value.split()[0])
+		if number > 1000:
+			number /= 1000.0
+		return u"%d°C" % number
+	except (ValueError, IndexError):
+		return ""
+
+
+def _storage_text():
+	free = _free_bytes("/")
+	return "%d MB free" % (free // (1024 * 1024)) if free else "?"
+
+
+def _channels_text():
+	results = load_checks()
+	counts = {}
+	for r in results.values():
+		counts[r.get("s")] = counts.get(r.get("s"), 0) + 1
+	if not counts.get("free"):
+		return "not checked yet"
+	return u"%d free  ·  %d paid  ·  %d not working" % (counts.get("free", 0), counts.get("locked", 0), counts.get("dead", 0) + counts.get("empty", 0))
+
+
+def open_about(session, parent):
+	def build():
+		rows = [
+			("Luma TV", "version %s" % installed_version(), "luma", None),
+			("Receiver", u"%s  ·  %s" % (_box_name(), _image_name()), "tv", None),
+			("Satellite tuner", u"%s  ·  Hot Bird 13°E" % _tuner_name(), "globe", None),
+			("Network", _network_text(), "update", None),
+			("Picture", picture_text(), "buttons", "picture"),
+			("Channels", _channels_text(), "all", None),
+			("Channel logos", logos_summary(), "star", None),
+			("Storage on the box", _storage_text(), "docs", None),
+			("Running for", _uptime_text(), "timer", None),
+		]
+		temperature = _temperature_text()
+		if temperature:
+			rows.append(("Temperature", temperature, "info", None))
+		rows += [
+			("What's new in Luma TV", "", "news", "whatsnew"),
+			("OpenPLi details", "", "gear", "openpli"),
+		]
+		return rows
+
+	def select(screen, key):
+		if key == "whatsnew":
+			open_whats_new(session, screen)
+		elif key == "picture":
+			match_tv(session)
+		elif key == "openpli":
+			try:
+				from Screens.About import About
+				session.open(About)
+			except Exception as e:
+				_show(session, "Couldn't open OpenPLi's About screen.\n\n%s" % e, 8)
+
+	parent.open_child("About this box", build, select, layout="info")
+
+
+def load_changelog():
+	return _read_json(CHANGELOG, [])
+
+
+def _nice_date(day):
+	try:
+		return time.strftime("%d %b %Y", time.strptime(day, "%Y-%m-%d")).lstrip("0")
+	except (ValueError, TypeError):
+		return day or ""
+
+
+def open_whats_new(session, parent):
+	entries = load_changelog()
+	mine = installed_version()
+
+	def build():
+		rows = []
+		for entry in entries:
+			label = u"%s  ·  %s" % (entry["version"], entry.get("title", ""))
+			value = _nice_date(entry.get("date"))
+			if entry["version"] == mine:
+				value = u"yours  ·  " + value
+			rows.append((label, value, "news", entry))
+		return rows or [("No history yet", "", "info", None)]
+
+	def select(screen, entry):
+		if not entry:
+			return
+		text = u"Luma TV %s  ·  %s\n%s\n\n%s" % (entry["version"], _nice_date(entry.get("date")), entry.get("title", ""),
+			u"\n".join(u"•  " + line for line in entry.get("changes", [])))
+		session.open(MessageBox, _n(text), MessageBox.TYPE_INFO)
+
+	parent.open_child("What's new", build, select, "OK  read        EXIT  back", layout="info")
+
+
+# ---------------------------------------------------------------- picture size: match the TV
+
+TV_MODES = (("2160p50", "2160p", "50Hz", "4K (2160p)"), ("1080p50", "1080p", "50Hz", "Full HD (1080p)"),
+	("1080i50", "1080i", "50Hz", "HD (1080i)"), ("720p50", "720p", "50Hz", "HD (720p)"))
+
+
+def tv_modes():
+	"""(modes the TV says it supports, modes the box can send) - from the TV over HDMI."""
+	def read(path):
+		try:
+			with open(path) as f:
+				return f.read().split()
+		except (IOError, OSError):
+			return []
+	return read("/proc/stb/video/videomode_preferred"), read("/proc/stb/video/videomode_choices")
+
+
+def best_tv_mode():
+	preferred, available = tv_modes()
+	if len(preferred) < 2 or not available:
+		return None  # the TV didn't say (or the box can't tell)
+	for name, mode, rate, label in TV_MODES:
+		if name in preferred and name in available:
+			return mode, rate, label
+	return None
+
+
+def current_video():
+	try:
+		port = config.av.videoport.value
+		mode = config.av.videomode[port].value
+		return port, mode, config.av.videorate[mode].value
+	except Exception:
+		return None, None, None
+
+
+def picture_text():
+	port, mode, rate = current_video()
+	text = ("%s %s" % (mode, rate)) if mode else "?"
+	best = best_tv_mode()
+	if best:
+		text += u"  ·  TV: up to %s" % best[2]
+	return text
+
+
+def _set_video(port, mode, rate, save=False):
+	from Plugins.SystemPlugins.Videomode.VideoHardware import video_hw
+	video_hw.setMode(port, mode, rate)
+	if save:
+		video_hw.saveMode(port, mode, rate)
+		configfile.save()
+
+
+def match_tv(session, quiet=False):
+	"""Switch the picture to the best size the TV says it takes; it goes back unless you confirm."""
+	best = best_tv_mode()
+	port, mode, rate = current_video()
+	if not best or port != "DVI":
+		if not quiet:
+			_show(session, "Your TV doesn't tell the box which picture sizes it takes, so Luma TV can't match it.\n\nYou can choose one in All settings > System > Audio/Video.", 12)
+		return
+	new_mode, new_rate, label = best
+	if (mode, rate) == (new_mode, new_rate):
+		if not quiet:
+			_show(session, "The picture already matches your TV: %s." % label, 6)
+		return
+	signature = " ".join(sorted(tv_modes()[0]))
+	_set_video(port, new_mode, new_rate)
+
+	def answered(keep):
+		config.plugins.lumatv.tv_seen.value = signature
+		_save(config.plugins.lumatv.tv_seen)
+		if keep:
+			_set_video(port, new_mode, new_rate, save=True)
+			_log("picture matched to the TV:", new_mode, new_rate)
+		else:
+			_set_video(port, mode, rate)
+
+	text = "The picture is now %s to match your TV.\n\nCan you see this clearly? If you don't answer, it goes back in 20 seconds." % label
+	try:
+		session.openWithCallback(answered, MessageBox, text, MessageBox.TYPE_YESNO, timeout=20, default=False, timeout_default=False)
+	except TypeError:
+		session.openWithCallback(answered, MessageBox, text, MessageBox.TYPE_YESNO, timeout=20, default=False)
+
+
+def auto_match_tv(session):
+	"""After start-up: offer the TV's best picture size once per TV."""
+	if not config.plugins.lumatv.match_tv.value or Screens.Standby.inStandby:
+		return
+	best = best_tv_mode()
+	port, mode, rate = current_video()
+	if not best or port != "DVI" or (mode, rate) == best[:2]:
+		return
+	if " ".join(sorted(tv_modes()[0])) == config.plugins.lumatv.tv_seen.value:
+		return  # already asked about this TV
+	if not _watching_tv(session):
+		later(30, auto_match_tv, session)
+		return
+	match_tv(session, quiet=True)
 
 
 def _checked_summary():
@@ -1912,11 +2649,14 @@ def open_channel_settings(session, parent):
 			("Copy logos from another box", "", "tv", "picons"),
 			("Show logos in channel list", _on_off(getattr(getattr(config.usage, "service_icon_enable", None), "value", False)), "star", "showlogos"),
 			("Get new logos automatically", _on_off(lc.logos_auto.value), "bell", "autologos"),
+			("Hidden channels", "%d" % len(user_hidden()), "lock", "hidden"),
 			("Rebuild country lists", "", "refresh", "rebuild"),
 		]
 
 	def select(screen, key):
-		if key == "check":
+		if key == "hidden":
+			open_hidden(session, screen)
+		elif key == "check":
 			start_check(session)
 		elif key == "hide":
 			try:
@@ -1953,13 +2693,38 @@ def open_channel_settings(session, parent):
 	parent.open_child("Channels", build, select)
 
 
+def open_hidden(session, parent):
+	"""Channels hidden with "Hide this channel": OK brings one back."""
+	def build():
+		names = dict((s[0], s[1]) for s in read_services())
+		rows = [(names.get(sref) or sref, "", "lock", sref) for sref in sorted(user_hidden(), key=lambda s: (names.get(s) or s).lower())]
+		return rows or [("No hidden channels", "hide one from the Home menu while watching it", "info", None)]
+
+	def select(screen, sref):
+		if not sref:
+			return
+		name = _service_name(sref) or sref
+
+		def answered(yes):
+			if yes:
+				hide_channel(sref, False)
+				screen.refresh()
+
+		session.openWithCallback(answered, MessageBox, _n(u"Show %s in the channel lists again?" % name), MessageBox.TYPE_YESNO)
+
+	parent.open_child("Hidden channels", build, select, "OK  show again        EXIT  back")
+
+
 def open_look_settings(session, parent):
 	lc = config.plugins.lumatv
 
 	def build():
 		return [
 			("Fit to screen", "", "buttons", "fit"),
+			("Picture", picture_text(), "tv", "picture"),
+			("Match the TV's picture size", _on_off(lc.match_tv.value), "buttons", "matchtv"),
 			("Luma TV start-up picture", _on_off(lc.bootlogo.value) if os.path.exists(BOOTLOGO) else "not on this box", "luma", "bootlogo"),
+			("Luma TV guide on GUIDE button", _on_off(lc.guide_button.value), "guide", "guidebutton"),
 			("Home menu on MENU button", _on_off(lc.home_menu.value), "home", "home"),
 			("Colour buttons in channel list", _on_off(lc.channel_buttons.value), "buttons", "buttons"),
 		]
@@ -1967,6 +2732,13 @@ def open_look_settings(session, parent):
 	def select(screen, key):
 		if key == "fit":
 			fit_to_screen(session)
+		elif key == "picture":
+			match_tv(session)
+		elif key in ("matchtv", "guidebutton"):
+			setting = lc.match_tv if key == "matchtv" else lc.guide_button
+			setting.value = not setting.value
+			_save(setting)
+			screen.refresh()
 		elif key == "bootlogo":
 			if not os.path.exists(BOOTLOGO):
 				_show(session, "This box doesn't use a start-up picture file, so it can't be changed.", 8)
@@ -1994,10 +2766,13 @@ def open_update_settings(session, parent, updater):
 			("Check for updates now", "", "update", "github"),
 			("Update from USB stick", "", "usb", "usb"),
 			("Ask about updates at start-up", _on_off(lc.check_on_start.value), "bell", "ask"),
+			("What's new", "", "news", "whatsnew"),
 		]
 
 	def select(screen, key):
-		if key == "github":
+		if key == "whatsnew":
+			open_whats_new(session, screen)
+		elif key == "github":
 			updater.check(silent=False)
 		elif key == "usb":
 			updater.usb()
@@ -2225,6 +3000,7 @@ class Updater(object):
 
 
 _updater = None
+_live = None
 
 
 def _get_updater(session):
@@ -2238,7 +3014,11 @@ def _get_updater(session):
 def _ask_check(session):
 	"""After start-up: offer the channel check until it has been done once (at most once a day)."""
 	lc = config.plugins.lumatv
-	if Screens.Standby.inStandby or lc.check_state.value == "done":
+	if Screens.Standby.inStandby:
+		return
+	if lc.check_state.value == "done":
+		if not lc.recheck_offered.value:
+			offer_recheck(session)
 		return
 	today = time.strftime("%Y-%m-%d")
 	if lc.check_asked_day.value == today:
@@ -2249,6 +3029,8 @@ def _ask_check(session):
 	if len(left) * 20 < len(everything):  # nearly everything has a result: the rest had no signal
 		lc.check_state.value = "done"
 		_save(lc.check_state)
+		if not lc.recheck_offered.value:
+			offer_recheck(session)
 		return
 	lc.check_asked_day.value = today
 	_save(lc.check_asked_day)
@@ -2332,7 +3114,30 @@ def _patch_main_menu():
 	InfoBarMenu._luma_patched = True
 
 
-for _patch in (_patch_channel_selection, _patch_main_menu):
+def _patch_guide_button():
+	"""The GUIDE (EPG) button opens the Luma TV guide."""
+	from Screens.InfoBarGenerics import InfoBarEPG
+	if getattr(InfoBarEPG, "_luma_patched", False):
+		return
+
+	def wrap(original):
+		def guide(self):
+			if config.plugins.lumatv.guide_button.value:
+				try:
+					open_guide(self.session)
+					return
+				except Exception as e:
+					_log("guide failed, using OpenPLi's:", e)
+			original(self)
+		return guide
+
+	for name in ("showSingleEPG", "showMultiEPG"):
+		if hasattr(InfoBarEPG, name):
+			setattr(InfoBarEPG, name, wrap(getattr(InfoBarEPG, name)))
+	InfoBarEPG._luma_patched = True
+
+
+for _patch in (_patch_channel_selection, _patch_main_menu, _patch_guide_button):
 	try:
 		_patch()
 	except Exception as e:
@@ -2391,15 +3196,15 @@ def _timer_check():
 
 
 def _boot_logos():
-	"""Once a week, fetch logos for any new channels (only after the channel check has been done)."""
+	"""Fetch Luma TV's logo pack once, then look for new logos once a week."""
 	lc = config.plugins.lumatv
-	if _updater is None or not lc.logos_auto.value or lc.check_state.value != "done":
+	if _updater is None or not lc.logos_auto.value:
 		return
 	try:
 		last = time.mktime(time.strptime(lc.logos_last.value, "%Y-%m-%d")) if lc.logos_last.value else 0
 	except ValueError:
 		last = 0
-	if time.time() - last > 7 * 86400:
+	if not lc.logo_pack.value or time.time() - last > 7 * 86400:
 		get_logos(_updater.session, "popup")
 
 
@@ -2435,8 +3240,11 @@ def sessionstart(reason, session=None, **kwargs):
 			config.misc.standbyCounter.addNotifier(_standby_started, initial_call=False)
 		except AttributeError:
 			pass
+		global _live
+		_live = LiveCheck(session)
 		later(8, _boot_channels)
 		later(BOOT_DELAY, _boot_check)
+		later(60, auto_match_tv, session)
 		later(120, _boot_logos)
 		later(RECHECK_HOURS * 3600, _timer_check)
 

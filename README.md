@@ -4,43 +4,63 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Install
 - **From GitHub (box on the network):** in OpenWebif, or with `opkg install`, install
-  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.3.3_all.ipk`
+  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.0_all.ipk`
 - **From a USB stick:** copy the `.ipk` file from `releases/` onto the stick as it is (don't unzip it), plug it in, then
   **Menu > Setup > Luma TV > Update from USB stick** (or `opkg install /media/usb/<file>.ipk` the first time).
 - Switch it on: **Menu > Setup > System > GUI Settings > GUI Skin > LumaTV**.
 
 ## Menus
-- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Timers, Luma TV settings, Fit to screen, All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
+- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Hide this channel, Luma TV settings, Fit to screen,
+  All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
+- **GUIDE** opens the Luma TV guide (it can be switched back to OpenPLi's in Luma TV settings > Screen and look).
 - **Channel list colour buttons**: Red Countries, Green All + flags, Yellow show/hide paid channels, Blue Favourites.
-- **Luma TV settings** are split into Channels, Screen and look, Updates and About.
+- **Luma TV settings**: Channels, Screen and look, Updates, What's new and About this box.
+
+## TV guide
+- One row per channel: logo, what's on now with a progress bar and the time left, and what's next. The details of the
+  chosen programme are on the right.
+- **OK** watches the channel, **LEFT / RIGHT** go an hour earlier or later, **P+ / P-** (or BLUE) change country,
+  **INFO** shows the full description, **EXIT** goes back. It starts on the country of the channel you're watching.
 
 ## Channels
 - **Check which channels work** (Luma TV settings > Channels, and offered once after installing): the box tunes every
-  channel once with the screen dark and the sound off, and records whether it plays free, is locked (paid) or doesn't
-  work ("service not found"), plus the language of its sound. Results are kept in `/etc/enigma2/lumatv_check.json`.
-  It shows the percentage, the channel being checked and the time left, takes about a second a channel,
-  saves as it goes, and EXIT stops it: the next check carries on from where it stopped. Until it has been
-  done once, the box offers it after start-up (at most once a day).
-- **Countries and categories** are built from the free channels with the rules in `plugin/countries.json`:
-  hand-checked overrides, then a language or country word in the name, then known channel names, then the sound
-  language, then the broadcaster. Small language groups go into Other countries, split by language. They're written as
-  normal channel lists, so P+/P- zapping works inside a country or category.
+  channel once with the screen dark and the sound off, and records whether it plays free, is locked (paid), shows
+  nothing (no picture: data channels such as DATA) or doesn't work ("service not found"), plus the language of its sound.
+  Results are kept in `/etc/enigma2/lumatv_check.json`. It shows the percentage, the channel being checked and the time
+  left, saves as it goes, and EXIT stops it: the next check carries on from where it stopped.
+- **While you watch**, a channel that has changed is noticed within a few seconds of switching to it: a "free" channel
+  that has become paid (some are only free for a while) or shows nothing leaves the lists, a paid one that has become
+  free joins them.
+- **Hide this channel** (Home menu, for the channel you're watching) hides any channel by hand.
+  **Luma TV settings > Channels > Hidden channels** brings them back.
+- **Countries** are one list: Polska and English first, then the rest of Europe, then the rest of the world, each with
+  its flag. Countries with up to 12 channels open straight to their channels; bigger ones have categories. They're built
+  from the free channels with the rules in `plugin/countries.json` (hand-checked overrides, then a language or country
+  word in the name, then known channel names, then the sound language, then the broadcaster) and written as normal
+  channel lists, so P+/P- zapping works inside a country or category.
 - **Hide paid channels** (on by default): paid channels disappear from the All, Satellites and Provider lists.
-  Channels that don't work are always hidden. With it off, paid channels show a padlock.
-- **Channel logos** don't come from the satellite. After the channel check, the box downloads logos for the channels in its
-  lists from the [picons project](https://github.com/picons/picons) (`plugin/logos_13e.txt` maps each Hot Bird channel to
-  its logo file), then checks for new ones once a week. **Download channel logos** does the same on request, and
-  **Copy logos from another box** copies them from another OpenPLi box on the network instead.
+  Channels that don't work or show nothing are always hidden. With it off, paid channels show a padlock.
 - `plugin/free_channels.txt` lists channels checked as free by hand; it's only used until the box has run its own check.
+
+## Channel logos
+- Logos don't come from the satellite. The box downloads **Luma TV's logo pack** from the `logos` branch of this repo:
+  every logo sits on a tile of the same size (220 x 132, light or dark to suit the logo), so nothing is stretched and dark
+  logos stay readable. It's checked against its SHA-256, then written as `<service reference>.png` in the picon folder.
+  The box looks for a new pack once a week.
+- The pack is built by `tools/make_logo_pack.py` from the [picons project](https://github.com/picons/picons) (GPL-3.0):
+  `tools/make_logo_pack.py <picons logos folder> <picons build-source/srp.index> <output folder>`.
+- **Copy logos from another box** copies them from another OpenPLi box on the network instead.
+
+## Picture
+- **Match the TV's picture size** (on by default): once per TV, the box reads what the TV supports over HDMI and offers
+  the best size (4K on a 4K TV). If the picture doesn't come up and nobody answers within 20 seconds, it goes back.
+- Everything Luma TV draws stays about 5% in from the edges, so TVs that zoom in (overscan) don't cut off the banner, buttons or volume.
+- **Fit to screen** (Home menu) shrinks the whole picture until a frame shows on all four edges. The best fix is still the
+  TV's own setting: Picture size / Aspect ratio > Just Scan, Screen Fit, Full Pixel, 1:1 or Original.
 
 ## Start-up picture
 - Luma TV replaces OpenPLi's start-up picture (`/usr/share/bootlogo.mvi`) with its own. The original is kept as
   `bootlogo.mvi.openpli` and put back if **Luma TV settings > Screen and look > Luma TV start-up picture** is switched off.
-
-## Screen
-- Everything Luma TV draws stays about 5% in from the edges, so TVs that zoom in (overscan) don't cut off the banner, buttons or volume.
-- **Fit to screen** (Home menu) shrinks the whole picture until a frame shows on all four edges. The best fix is still the
-  TV's own setting: Picture size / Aspect ratio > Just Scan, Screen Fit, Full Pixel, 1:1 or Original.
 
 ## Updates
 - When the box starts, when it's switched on from standby, and every 6 hours while it's on, it reads `version.json`
@@ -48,26 +68,31 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   showing (not over a menu). Nothing updates without asking.
 - If the box isn't online yet (Wi-Fi still connecting), it tries again after 30 s, 1, 2, 5, 10 and 30 minutes.
   "Not now" waits until the next restart or 12 hours. What happened is written to `/tmp/lumatv.log`.
+- **What's new** (Luma TV settings, and About this box) lists every version with what changed, from `plugin/changelog.json`.
 - **Menu > Setup > Luma TV**: check GitHub now, update from a USB stick, or turn the start-up check off.
 
 ## Releasing an update
-1. Build the package: `tools/build_lumatv.py <version>` and put it in `releases/`.
-2. Copy changed skin files into `skin/` and plugin files into `plugin/`.
-3. Run `tools/make_manifest.py <version> "<notes shown on the TV>"`. It lists every file under `skin/` and `plugin/`
+1. Add the version to `plugin/changelog.json` (newest first, plain English).
+2. Build the package: `tools/build_lumatv.py <version>` and put it in `releases/`.
+3. Copy changed skin files into `skin/` and plugin files into `plugin/`.
+4. Run `tools/make_manifest.py <version> "<notes shown on the TV>"`. It lists every file under `skin/` and `plugin/`
    with its SHA-256 in `version.json`:
    ```json
    {"src": "skin/skin.xml", "dest": "skin.xml", "base": "skin", "sha256": "..."}
    ```
    `base` is `skin` (`/usr/share/enigma2/LumaTV`) or `plugin` (the plugin's own folder).
    The box downloads and checks every file before it writes anything, and only writes inside those two folders.
-4. Commit and push. Boxes ask about the update the next time they start.
+5. Commit and push. Boxes ask about the update the next time they start.
 
 ## Layout
 - `skin/skin.xml`: the Luma TV changes. It loads `skin_base.xml` (the full skin, inside the package) first, so anything defined here wins.
-- `plugin/plugin.py`: Home menu, channel check, countries, logos, fit to screen and the updater (Python 2 and 3).
-- `plugin/countries.json`: how free channels are sorted into countries and categories.
+- `plugin/plugin.py`: Home menu, TV guide, channel check, countries, logos, picture, about, fit to screen and the updater (Python 2 and 3).
+- `plugin/countries.json`: how free channels are sorted into countries and categories, and the country order.
+- `plugin/changelog.json`: the version history shown in What's new.
 - `releases/`: full install packages.
-- `tools/`: the scripts that build the package.
+- `tools/`: the scripts that build the package, the icons and the logo pack.
+- Branch `logos`: the logo pack (`lumatv-logos-13e.tar.gz` and `pack.json`).
 
 ## Credits
 Based on PLi-FullNightHD (PLi-HD1, based on Magic_HD_Shadow_MiniTV by Vali). Fonts: Roboto (SIL Open Font License).
+Channel logos: the [picons project](https://github.com/picons/picons) (GPL-3.0), placed on tiles by `tools/make_logo_pack.py`.
