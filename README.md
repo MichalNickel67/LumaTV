@@ -11,14 +11,24 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - After installing, the box offers to switch to the Luma TV look (or: **Menu > Setup > System > GUI settings > Skin > LumaTV**).
 
 ## Menus
-- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Luma TV settings, Network & Wi-Fi,
+- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings (only with a USB stick or drive), Luma TV settings, Network & Wi-Fi,
   Fit to screen, All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
 - **GUIDE** opens the Luma TV guide (it can be switched back to OpenPLi's in Luma TV settings > Screen and look).
 - **Channel list**: Red Countries, Green the categories of the country you're in, Yellow show/hide paid channels,
-  Blue Favourites. **P+ / P-** jump to the next or previous country. The top of the list shows the country's flag
-  and name (and the category), not OpenPLi's "User bouquets/../All channels" path. **MENU** on a channel: Hide this
-  channel, or OpenPLi's own channel options.
-- **Luma TV settings**: Channels, Screen and look, Network & Wi-Fi, Updates, What's new and About this box.
+  Blue your Favourites. **P+ / P-** jump to the next or previous country. The top of the list shows the country's flag
+  and name (and the category), not OpenPLi's "User bouquets/../All channels" path. **MENU** on a channel: Add to (or Remove
+  from) Favourites, Hide this channel, or OpenPLi's own channel options. The Countries list (RED) starts with Favourites and
+  ends with All channel lists. Favourites are OpenPLi's `userbouquet.favourites.tv`.
+- **Luma TV settings**: Channels, Screen and look, TV and box, Network & Wi-Fi, Updates, What's new and About this box.
+
+## TV and box
+- **Clock**: UK time (`config.timezone` Europe/London), so summer time changes by itself.
+- **TV on/off with the box**: OpenPLi's HDMI-CEC (`config.hdmicec.enabled`); the TV needs it on too (Samsung: Anynet+).
+- **Sound language**: Polish first, then English (`config.autolanguage.audio_autoselect1/2`).
+- **Standby when not used**: after 4 hours without a button press (`config.usage.inactivity_timer`); OpenPLi asks
+  first and never does it between 6 and 11 pm.
+- Once, when live TV is showing, the box offers to switch on whichever of these it doesn't have yet (UK time only
+  when the clock is on a fixed UTC/GMT zone, the sound language only when none is set).
 
 ## Network & Wi-Fi
 - Home menu (or Luma TV settings) > **Network & Wi-Fi**: Wi-Fi network, IP address, Test the connection, Box name on the
@@ -112,6 +122,8 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - With a subscription card or module from the broadcaster, turn on **I have a subscription** and run **Check the paid
   channels again**: encrypted channels that actually show a picture join the lists, and leave again when the
   subscription ends. Card sharing isn't supported.
+- Paid channels only get time to show a picture when a CI module is ready or the card reader's card software is
+  running (`decoder_ready()`); otherwise they count as paid straight away, which keeps the channel check quick.
 
 ## Releasing an update
 1. Add the version to `plugin/changelog.json` (newest first, plain English).

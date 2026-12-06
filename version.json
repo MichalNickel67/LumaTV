@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "date": "2026-12-06",
-  "notes": "Simpler Wi-Fi: pick your network, type the password, and the box connects and says Connected (a wrong password can be undone). The box's name is in Network & Wi-Fi, fixed IP in Advanced settings. Hide a channel with MENU in the channel list. Modern on/off switches.",
+  "notes": "TV and box settings: UK time, the TV on and off with the box, Polish sound first, standby after 4 hours - the box offers to switch them on. Favourites with MENU and BLUE in the channel list. A quicker channel check without a card. Recordings shows when a USB stick or drive is plugged in.",
   "history": [
+    {
+      "version": "1.4.8",
+      "title": "Easier everyday use: TV and box settings, Favourites"
+    },
     {
       "version": "1.4.7",
       "title": "Safer Wi-Fi password changes"
@@ -171,13 +175,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "b42a1131c093888766f0be6385121617727d60b37e60842608cc9392dc7d0208"
+      "sha256": "c5ef642a65770d121318e97a0edae4a1577d9d86488968113a59518d9ba483ed"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "b1e8c08341fe89672ed1b2f8fc333f73178892388803793d3138c275a8b71db2"
+      "sha256": "72cee584c97c6082fd7ece08738a40ecc52033f00a3c3e4126284ab11e6b6bfe"
     },
     {
       "src": "plugin/countries.json",
@@ -195,7 +199,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "b1e7bd2291054283f58f8d2186a38e2a786734a2d8674d4e12a35af42b96bea9"
+      "sha256": "3446300d28e3b15ec7655ebd9b90390a210245876b2278e43360cc73908f137f"
     },
     {
       "src": "plugin/icons/all.png",

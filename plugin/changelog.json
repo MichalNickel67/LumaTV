@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.4.8",
+  "date": "2026-12-06",
+  "title": "Easier everyday use: TV and box settings, Favourites",
+  "changes": [
+   "Luma TV settings > TV and box: the clock on UK time (it changes for summer time by itself), the TV switching on and off with the box (HDMI-CEC), sound in Polish first then English, and standby after 4 hours without a button press. After this update the box offers to switch them all on at once.",
+   "Favourites: press MENU on a channel in the channel list and choose Add to Favourites. BLUE shows your Favourites, and they're at the top of the Countries list (All channel lists is at the bottom).",
+   "Paid channels only get a few seconds to show a picture when a subscription card or module is working in the box, so the channel check is much quicker without one.",
+   "Recordings only shows in the Home menu when a USB stick or hard drive is plugged in."
+  ]
+ },
+ {
   "version": "1.4.7",
   "date": "2026-12-06",
   "title": "Safer Wi-Fi password changes",

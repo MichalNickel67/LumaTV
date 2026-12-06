@@ -143,6 +143,7 @@ config.plugins.lumatv.tv_seen = ConfigText(default="", fixed_size=False)  # the 
 config.plugins.lumatv.guide_button = ConfigYesNo(default=True)
 config.plugins.lumatv.subscription = ConfigYesNo(default=False)  # encrypted channels that play (your own card or module) count as watchable
 config.plugins.lumatv.skin_offered = ConfigYesNo(default=False)  # asked once whether to switch to the Luma TV look
+config.plugins.lumatv.setup_offered = ConfigYesNo(default=False)  # asked once whether to use the easy settings (UK time, TV on/off with the box, ...)
 
 
 # ---------------------------------------------------------------- small helpers
@@ -1465,8 +1466,8 @@ def probe_service(session, zapped, pmt_cached=False, picture_wait=5.0):
 			langs.append(code)
 	langs = langs[:3]
 	if info.getInfo(iServiceInformation.sIsCrypted) == 1:
-		if not config.plugins.lumatv.subscription.value:
-			return "locked", langs
+		if not config.plugins.lumatv.subscription.value or not decoder_ready():
+			return "locked", langs  # nothing on the box can open it: no point waiting for a picture
 		# a subscription card or module may unlock it: only a picture proves it plays
 		if info.getInfo(iServiceInformation.sVideoWidth) > 0:
 			_sizes_seen[0] = True
@@ -1949,6 +1950,67 @@ def _infobar():
 	return InfoBar.instance
 
 
+# ---------------------------------------------------------------- Favourites
+
+FAV_FILE = "userbouquet.favourites.tv"
+FAV_REF = BOUQUET_REF % FAV_FILE
+
+
+def ensure_favourites():
+	"""Make sure OpenPLi's Favourites list exists and is in bouquets.tv. Returns True if it was added."""
+	path = os.path.join(E2, FAV_FILE)
+	changed = False
+	if not os.path.exists(path):
+		_write_lines(path, ["#NAME Favourites (TV)"])
+		changed = True
+	bouquets = os.path.join(E2, "bouquets.tv")
+	lines = _read_lines(bouquets)
+	if not any(FAV_FILE in line for line in lines):
+		if not lines or not lines[0].startswith("#NAME"):
+			lines.insert(0, "#NAME User - bouquets (TV)")
+		lines.append("#SERVICE " + FAV_REF)
+		_write_lines(bouquets, lines)
+		changed = True
+	if changed:
+		eDVBDB.getInstance().reloadBouquets()
+	return changed
+
+
+def favourite_srefs():
+	"""The channels in the Favourites list, in order."""
+	out = []
+	for line in _read_lines(os.path.join(E2, FAV_FILE)):
+		if line.startswith("#SERVICE "):
+			sref = short_sref(line[9:].strip())
+			if sref.startswith("1:0:") and sref not in out:
+				out.append(sref)
+	return out
+
+
+def set_favourite(sref, add=True):
+	"""Add a channel to the Favourites list (at the end), or take it out."""
+	ensure_favourites()
+	path = os.path.join(E2, FAV_FILE)
+	sref = short_sref(sref)
+	lines = _read_lines(path) or ["#NAME Favourites (TV)"]
+	out = []
+	skip_description = False
+	for line in lines:
+		if skip_description and line.startswith("#DESCRIPTION"):
+			skip_description = False
+			continue
+		skip_description = False
+		if line.startswith("#SERVICE ") and short_sref(line[9:].strip()) == sref:
+			skip_description = True  # taken out (and added again below, if adding)
+			continue
+		out.append(line)
+	if add:
+		out.append("#SERVICE " + sref)
+	_write_lines(path, out)
+	eDVBDB.getInstance().reloadBouquets()
+	_refresh_lists()
+
+
 def show_in_list(session, csel, target, show=True):
 	"""Point the channel list at a country/category (or All / Favourites) and show it."""
 	opened_here = csel is None
@@ -1957,11 +2019,15 @@ def show_in_list(session, csel, target, show=True):
 	try:
 		if target == "all":
 			csel.showAllServices()
-		elif target == "fav":
+		elif target in ("fav", "lists"):
+			if target == "fav":
+				ensure_favourites()
 			csel.clearPath()
 			if hasattr(csel, "recallBouquetMode"):
 				csel.recallBouquetMode()
 			csel.enterPath(csel.bouquet_root)
+			if target == "fav":
+				csel.enterPath(eServiceReference(FAV_REF))
 		else:
 			cc, cat = target
 			csel.clearPath()
@@ -2000,9 +2066,11 @@ def open_countries(session, csel=None, parent=None):
 		rows = []
 		for country in catalog.get("countries", []):
 			rows.append((country["name"], "%d channels" % country_size(country), "flag_" + country.get("flag", "world"), ("country", country)))
+		favourites = len(favourite_srefs())
+		rows.insert(0, ("Favourites", u"%d channel%s" % (favourites, "s" if favourites != 1 else "") if favourites else u"add with MENU in the channel list", "star", ("fav", None)))
 		rows.append(("All free channels", "with flags", "all", ("allflags", None)))
-		rows.append(("Favourites", "", "star", ("fav", None)))
 		rows.append(("Full satellite list", "paid hidden" if config.plugins.lumatv.hide_locked.value else "with paid", "globe", ("all", None)))
+		rows.append(("All channel lists", "", "more", ("lists", None)))
 		return rows
 
 	def select(screen, key):
@@ -2010,7 +2078,12 @@ def open_countries(session, csel=None, parent=None):
 		if kind == "all":
 			screen.finish(lambda: show_in_list(session, csel, "all"))
 		elif kind == "fav":
+			if not favourite_srefs():
+				_show(session, NO_FAVOURITES, 10)
+				return
 			screen.finish(lambda: show_in_list(session, csel, "fav"))
+		elif kind == "lists":
+			screen.finish(lambda: show_in_list(session, csel, "lists"))
 		elif kind == "allflags":
 			open_all_flags(session, csel, screen, catalog)
 		elif country.get("flat") or len(country_categories(country)) < 2:
@@ -2186,13 +2259,23 @@ def ask_hide_channel(session, sref, done=None):
 	open_with_callback(session, _safe(answered), MessageBox, _n(u"Hide %s?\n\nIt won't be in any channel list. You can bring it back any time in Luma TV settings > Channels > Hidden channels." % name), MessageBox.TYPE_YESNO)
 
 
+def has_recording_storage():
+	"""True if a hard drive or USB stick is plugged in to record to."""
+	try:
+		from Components.Harddisk import harddiskmanager
+		return bool(harddiskmanager.HDDList())
+	except Exception:
+		return True  # can't tell: keep Recordings in the menu
+
+
 def open_home(session, all_settings):
 	def build():
 		rows = [
 			("Channels", "", "tv", "channels"),
 			("TV guide", "", "guide", "guide"),
-			("Recordings", "", "rec", "recordings"),
 		]
+		if has_recording_storage():
+			rows.append(("Recordings", "", "rec", "recordings"))
 		rows += [
 			("Luma TV settings", "", "luma", "luma"),
 			("Network & Wi-Fi", _network_short(), "wifi", "network"),
@@ -2516,6 +2599,208 @@ def _on_off(value):
 	return "On" if value else "Off"
 
 
+# ---------------------------------------------------------------- TV and box: clock, TV on/off with the box, sound, standby
+
+UK_ZONE = ("Europe", "London")
+IDLE_STANDBY = "14400"  # standby after 4 hours without a button press (OpenPLi asks first, and not 6-11 pm)
+
+
+def clock_zone():
+	try:
+		return config.timezone.area.value, config.timezone.val.value
+	except AttributeError:
+		return None, None
+
+
+def clock_is_uk():
+	return clock_zone() == UK_ZONE
+
+
+def clock_fixed():
+	"""True for a zone that never changes for summer time (UTC, GMT): what a box that was never told
+	its time zone usually has."""
+	area, val = clock_zone()
+	return area in ("Etc", "Generic", "UTC", "GMT") or (val or "").upper().startswith(("UTC", "GMT", "ETC/"))
+
+
+def set_clock_uk():
+	config.timezone.area.value = UK_ZONE[0]  # OpenPLi's own notifiers switch the box's clock over
+	config.timezone.val.value = UK_ZONE[1]
+	config.timezone.area.save()
+	config.timezone.val.save()
+	configfile.save()
+
+
+def cec_on():
+	try:
+		return bool(config.hdmicec.enabled.value)
+	except AttributeError:
+		return False
+
+
+def has_cec():
+	try:
+		return config.hdmicec.enabled is not None
+	except AttributeError:
+		return False
+
+
+def set_cec(on):
+	config.hdmicec.enabled.value = on
+	_save(config.hdmicec.enabled)
+
+
+def sound_setting():
+	try:
+		return config.autolanguage.audio_autoselect1.value, config.autolanguage.audio_autoselect2.value
+	except AttributeError:
+		return None, None
+
+
+def sound_polish():
+	return sound_setting()[0] == "pol"
+
+
+def set_sound_polish(on):
+	al = config.autolanguage
+	if on:
+		al.audio_autoselect1.value = "pol"
+		al.audio_autoselect2.value = "eng"
+	else:
+		al.audio_autoselect2.value = ""  # the second first: OpenPLi only lets the first be empty when the second is
+		al.audio_autoselect1.value = ""
+	al.audio_autoselect1.save()
+	al.audio_autoselect2.save()
+	configfile.save()
+
+
+def idle_standby_on():
+	try:
+		return config.usage.inactivity_timer.value not in ("0", "", None)
+	except AttributeError:
+		return False
+
+
+def set_idle_standby(on):
+	config.usage.inactivity_timer.value = IDLE_STANDBY if on else "0"
+	_save(config.usage.inactivity_timer)
+
+
+def easy_settings():
+	"""The easy settings this box doesn't have yet: [(what it does, how to switch it on)]."""
+	out = []
+	if clock_fixed():
+		out.append((u"The clock on UK time (it changes for summer time by itself)", set_clock_uk))
+	if has_cec() and not cec_on():
+		out.append((u"The TV switches on and off with the box (HDMI-CEC)", lambda: set_cec(True)))
+	if sound_setting()[0] == "":
+		out.append((u"Sound in Polish first, then English", lambda: set_sound_polish(True)))
+	if not idle_standby_on():
+		out.append((u"Standby after 4 hours without a button press (it asks first, never 6-11 pm)", lambda: set_idle_standby(True)))
+	return out
+
+
+CEC_NOTE = u"The TV now switches on and off with the box, and switches over to it.\n\nYour TV needs it switched on too (on Samsung TVs: Anynet+ (HDMI-CEC), under General or External device manager)."
+
+
+def apply_easy_settings(session, settings):
+	done = []
+	for text, switch_on in settings:
+		try:
+			switch_on()
+			done.append(text)
+		except Exception as e:
+			_log("easy setting failed (%s): %s" % (text, e))
+	_log("easy settings switched on:", len(done))
+	if done:
+		note = u"Done:\n\n" + u"\n".join(u"•  " + text for text in done)
+		if any(u"HDMI-CEC" in text for text in done):
+			note += u"\n\nFor the TV part, your TV needs HDMI-CEC switched on too (Samsung: Anynet+)."
+		_show(session, note, 15)
+
+
+def _offer_easy_settings(session):
+	"""Once: offer the easy settings this box doesn't have yet, when live TV is showing."""
+	lc = config.plugins.lumatv
+	if lc.setup_offered.value:
+		return
+	settings = easy_settings()
+	if not settings:
+		lc.setup_offered.value = True
+		_save(lc.setup_offered)
+		return
+	if Screens.Standby.inStandby or not _watching_tv(session):
+		later(30, _offer_easy_settings, session)
+		return
+	lc.setup_offered.value = True
+	_save(lc.setup_offered)
+	text = (u"Luma TV can set this box up the easy way:\n\n" + u"\n".join(u"•  " + t for t, f in settings) +
+		u"\n\nUse these settings? You can change each one in Luma TV settings > TV and box.")
+	open_with_callback(session, lambda yes: yes and apply_easy_settings(session, settings), MessageBox, _n(text), MessageBox.TYPE_YESNO,
+		list=[("Yes, use them", True), ("No thanks", False)])
+
+
+def open_tv_and_box(session, parent):
+	def build():
+		area, val = clock_zone()
+		if clock_is_uk():
+			clock = u"UK time  ·  changes for summer time by itself"
+		elif area:
+			clock = u"%s/%s%s" % (area, val, u"  ·  doesn't change for summer time" if clock_fixed() else u"")
+		else:
+			clock = u""
+		first, second = sound_setting()
+		if first == "pol":
+			sound = u"Polish, then English" if second == "eng" else u"Polish"
+		elif first:
+			sound = u"set in OpenPLi's settings"
+		else:
+			sound = u"each channel's own"
+		rows = [("Clock", clock, "timer", "clock")]
+		if has_cec():
+			rows.append(("TV on/off with the box", _on_off(cec_on()), "tv", "cec"))
+		rows.append(("Sound language", sound, "music", "sound"))
+		rows.append(("Standby when not used", u"after 4 hours" if idle_standby_on() else u"Off", "power", "standby"))
+		return rows
+
+	def select(screen, key):
+		try:
+			if key == "clock":
+				if clock_is_uk():
+					_show(session, u"The clock is on UK time and changes for summer time by itself.", 8)
+					return
+
+				def answered(yes):
+					if yes:
+						set_clock_uk()
+						screen.refresh()
+						_show(session, u"The clock is on UK time now.", 5)
+
+				open_with_callback(session, answered, MessageBox, _n(u"Put the clock on UK time? It changes for summer time by itself."), MessageBox.TYPE_YESNO)
+				return
+			if key == "cec":
+				set_cec(not cec_on())
+				screen.refresh()
+				if cec_on():
+					_show(session, CEC_NOTE, 15)
+			elif key == "sound":
+				if sound_setting()[0] not in ("", "pol"):
+					_show(session, u"The sound language was set in OpenPLi's own settings (Menu > Setup > System > Language).", 10)
+					return
+				set_sound_polish(not sound_polish())
+				screen.refresh()
+			elif key == "standby":
+				set_idle_standby(not idle_standby_on())
+				screen.refresh()
+				if idle_standby_on():
+					_show(session, u"After 4 hours without a button press the box asks, then goes to standby. It never does it between 6 and 11 pm.", 10)
+		except Exception as e:
+			_log("TV and box:", e)
+			_show(session, u"Couldn't change that setting.\n\n%s" % e, 10, MessageBox.TYPE_ERROR)
+
+	parent.open_child("TV and box", build, select, layout="info")
+
+
 def open_settings(session, parent=None):
 	updater = _get_updater(session)
 
@@ -2523,6 +2808,7 @@ def open_settings(session, parent=None):
 		return [
 			("Channels", "", "tv", "channels"),
 			("Screen and look", "", "buttons", "look"),
+			("TV and box", "", "gear", "tvbox"),
 			("Network & Wi-Fi", _network_short(), "wifi", "network"),
 			("Updates", "version %s" % installed_version(), "update", "updates"),
 			("What's new", "", "news", "whatsnew"),
@@ -2534,6 +2820,8 @@ def open_settings(session, parent=None):
 			open_channel_settings(session, screen)
 		elif key == "look":
 			open_look_settings(session, screen)
+		elif key == "tvbox":
+			open_tv_and_box(session, screen)
 		elif key == "network":
 			open_network(session, screen)
 		elif key == "updates":
@@ -4104,6 +4392,39 @@ def ci_modules():
 	return u"  ·  ".join(parts)
 
 
+_decoder = [0.0, False]  # (when it was last looked at, whether a card or module can open paid channels)
+
+
+def _decoder_ready_now():
+	slots = ci_slots()
+	if slots:
+		try:
+			from enigma import eDVBCI_UI
+			ui = eDVBCI_UI.getInstance()
+			if any(ui.getState(slot) == 2 for slot in range(slots)):
+				return True  # a subscription module that's ready
+		except Exception:
+			pass
+	if card_readers():
+		try:
+			from Tools.camcontrol import CamControl
+			cam = CamControl("softcam").current()
+			if cam and cam.lower() != "none":
+				return True  # a card reader with its card software switched on
+		except Exception:
+			pass
+	return False
+
+
+def decoder_ready():
+	"""True if something on this box can open paid channels right now: a CI module that's ready, or
+	the card reader with its card software running. Looked at again every 30 seconds."""
+	if time.time() - _decoder[0] > 30:
+		_decoder[1] = _decoder_ready_now()
+		_decoder[0] = time.time()
+	return _decoder[1]
+
+
 def paid_to_recheck(everything=None):
 	"""The channels the last check found paid (locked), in check order."""
 	everything = check_candidates() if everything is None else everything
@@ -4119,6 +4440,7 @@ def open_subscriptions(session, parent):
 		readers = card_readers()
 		return [
 			("I have a subscription", _on_off(lc.subscription.value), "lock", "toggle"),
+			("Card or module working", u"yes - paid channels get a few seconds to show a picture" if decoder_ready() else u"no - paid channels are skipped straight away", "info", None),
 			("Check the paid channels again", u"%d channels  ·  about %s" % (len(paid), _minutes(len(paid))) if paid else u"no paid channels found yet", "refresh", "recheck"),
 			("Card reader", u"yes (%d)" % len(readers) if readers else u"none on this box", "info", None),
 			("CI slot", ci_modules(), "info", "ci" if ci_slots() else None),
@@ -4131,6 +4453,8 @@ def open_subscriptions(session, parent):
 			_show(session, "No paid channels to check - run the channel check first.", 6)
 		elif not lc.subscription.value:
 			_show(session, "Turn on \"I have a subscription\" first.\n\nWithout it, encrypted channels always count as paid.", 8)
+		elif not decoder_ready():
+			_show(session, "No card or module is working in the box right now, so it can't open paid channels.\n\nPut your subscription card or module in first, then check again.", 10)
 		else:
 			run_check(session, paid, len(paid), None)
 
@@ -4139,7 +4463,7 @@ def open_subscriptions(session, parent):
 			lc.subscription.value = not lc.subscription.value
 			_save(lc.subscription)
 			screen.refresh()
-			if lc.subscription.value and paid_to_recheck():
+			if lc.subscription.value and paid_to_recheck() and decoder_ready():
 				open_with_callback(session, lambda yes: yes and recheck(screen), MessageBox,
 					"Check your %d paid channels now? Any your subscription unlocks will join your lists. It takes about %s." % (len(paid_to_recheck()), _minutes(len(paid_to_recheck()))),
 					MessageBox.TYPE_YESNO)
@@ -4606,11 +4930,17 @@ def _csel_key(csel, key):
 			toggle_paid(csel.session)
 			csel["key_yellow"].setText(_paid_label())
 		elif key == "blue":
-			show_in_list(csel.session, csel, "fav")
+			if favourite_srefs():
+				show_in_list(csel.session, csel, "fav")
+			else:
+				_show(csel.session, NO_FAVOURITES, 10)
 	except Exception as e:
 		print("[LumaTV] channel list button failed:", e)
 		return 0
 	return None
+
+
+NO_FAVOURITES = u"No favourites yet.\n\nIn the channel list, press MENU on a channel and choose Add to Favourites."
 
 
 def _reset_list(csel):
@@ -4621,20 +4951,32 @@ def _reset_list(csel):
 
 
 def open_channel_menu(csel, ref):
-	"""MENU on a channel in the channel list: hide it, or OpenPLi's own options."""
+	"""MENU on a channel in the channel list: Favourites, hide it, or OpenPLi's own options."""
 	session = csel.session
 	sref = short_sref(ref.toString())
 	name = _service_name(sref) or u"This channel"
 
 	def build():
 		rows = []
+		if sref in favourite_srefs():
+			rows.append(("Remove from Favourites", u"", "star", "unfav"))
+		else:
+			rows.append(("Add to Favourites", u"", "star", "fav"))
 		if is_tv_sref(sref):
 			rows.append(("Hide this channel", u"", "lock", "hide"))
 		rows.append(("More options (OpenPLi)", u"", "more", "openpli"))
 		return rows
 
 	def select(screen, key):
-		if key == "hide":
+		if key in ("fav", "unfav"):
+			try:
+				set_favourite(sref, key == "fav")
+			except Exception as e:
+				_show(session, u"Couldn't change the Favourites list.\n\n%s" % e, 10, MessageBox.TYPE_ERROR)
+				return
+			note = u"%s is in your Favourites.\n\nBLUE in the channel list shows them." % name if key == "fav" else u"%s is no longer in your Favourites." % name
+			screen.finish(lambda: (_reset_list(csel), _show(session, note, 5)))
+		elif key == "hide":
 			ask_hide_channel(session, sref, lambda note: screen.finish(lambda: (_reset_list(csel), note())))
 		elif key == "openpli":
 			screen.finish(csel.doContext)
@@ -4973,6 +5315,7 @@ def sessionstart(reason, session=None, **kwargs):
 		later(BOOT_DELAY, _boot_check)
 		later(60, auto_match_tv, session)
 		later(BOOT_DELAY + 20, _offer_skin, session)
+		later(BOOT_DELAY + 45, _offer_easy_settings, session)
 		later(120, _boot_logos)
 		later(RECHECK_HOURS * 3600, _timer_check)
 
