@@ -4102,6 +4102,114 @@ def _csel_key(csel, key):
 	return None
 
 
+# ---------------------------------------------------------------- the top of the channel list: flag and country
+
+LUMA_LIST_RE = re.compile(r'"(?:userbouquet\.luma_([a-z0-9]+)\.tv|subbouquet\.luma_([a-z0-9]+)_([a-z0-9_]+)\.tv)"')
+LIST_HINT = u"P+ / P-  change country"
+_country_table = [None, None]  # (countries.json's modification time, {id: country})
+
+
+def country_table():
+	"""countries.json's countries by id, read again only if the file changes."""
+	try:
+		mtime = os.path.getmtime(RULES_FILE)
+	except OSError:
+		mtime = None
+	if _country_table[1] is None or _country_table[0] != mtime:
+		data = _read_json(RULES_FILE, {})
+		_country_table[1] = dict((c["id"], c) for c in data.get("countries", []) if c.get("id"))
+		_country_table[0] = mtime
+	return _country_table[1]
+
+
+def _list_name(csel, ref):
+	try:
+		name = csel.getServiceName(ref)
+	except Exception:
+		return u""
+	try:
+		name = csel.removeModeStr(name)  # "Favourites (TV)" -> "Favourites"
+	except Exception:
+		pass
+	return _u(name or u"").strip()
+
+
+def list_header(csel):
+	"""(icon, title, hint) for the top of the channel list: a country's flag and name (and the
+	category), or a plain name for other lists. (None, None, "") leaves OpenPLi's title."""
+	path = list(getattr(csel, "servicePath", None) or [])
+	cc = cat = cat_ref = None
+	for ref in path:
+		try:
+			m = LUMA_LIST_RE.search(ref.toString())
+		except Exception:
+			continue
+		if m and m.group(1):
+			cc = m.group(1)
+		elif m:
+			cc, cat, cat_ref = m.group(2), m.group(3), ref
+	if cc:
+		country = country_table().get(cc) or {}
+		title = _u(country.get("name") or cc.upper())
+		if cat and cat != "all":
+			title += u"  ·  " + (_list_name(csel, cat_ref) or _u(cat.capitalize()))
+		hint = LIST_HINT if config.plugins.lumatv.channel_buttons.value else u""
+		return "flag_" + country.get("flag", "world"), title, hint
+	if not path:
+		return None, None, u""
+	try:
+		text = path[-1].toString()
+	except Exception:
+		text = ""
+	radio = getattr(csel, "mode", 0) == 1
+	if "userbouquet.favourites." in text:
+		return "star", u"Favourites", u""
+	if len(path) == 1 and 'FROM BOUQUET "bouquets.' in text:
+		return "all", u"Channel lists", u""
+	return ("music" if radio else "tv"), _list_name(csel, path[-1]) or None, u""
+
+
+def show_list_header(csel):
+	"""Show the flag and the name of the list at the top of the channel list, instead of OpenPLi's
+	"Channel selection (TV) - User bouquets/../All channels", which doesn't change between countries."""
+	if "LumaFlag" not in csel:
+		return
+	try:
+		pic, title, hint = list_header(csel)
+		if not title:
+			csel["LumaFlag"].hide()
+			csel["LumaHint"].text = u""
+			return
+		csel.setTitle(_n(title + (getattr(csel, "functiontitle", "") or "")))  # e.g. " [move mode]"
+		csel["LumaHint"].text = _n(hint)
+		flag = csel["LumaFlag"]
+		if flag.instance is not None:
+			pixmap = icon(pic) or (icon("flag_world") if pic and pic.startswith("flag_") else None)
+			if pixmap is not None:
+				flag.instance.setPixmap(pixmap)
+				flag.show()
+			else:
+				flag.hide()
+	except Exception as e:
+		_log("channel list header:", e)
+
+
+def _add_list_header(csel):
+	from Components.Pixmap import Pixmap
+	csel["LumaFlag"] = Pixmap()
+	csel["LumaHint"] = StaticText(u"")
+	csel.onLayoutFinish.append(csel._luma_header)  # a bound method: enigma2 exec()s anything else here
+	csel.onShown.append(csel._luma_header)
+
+
+def _after_title(original):
+	def title(self, *args, **kwargs):
+		result = original(self, *args, **kwargs)
+		show_list_header(self)
+		return result
+	return title
+
+
 def _patch_channel_selection():
 	from Screens.ChannelSelection import ChannelSelection
 	if getattr(ChannelSelection, "_luma_patched", False):
@@ -4128,8 +4236,18 @@ def _patch_channel_selection():
 			}, -3)
 		except Exception as e:
 			print("[LumaTV] channel list buttons not added:", e)
+		try:
+			_add_list_header(self)
+		except Exception as e:
+			print("[LumaTV] channel list header not added:", e)
 
 	ChannelSelection.__init__ = init
+	ChannelSelection._luma_header = show_list_header
+	# OpenPLi 9 puts the title together in compileTitle (also used for the edit modes), OpenPLi 8 in buildTitleString
+	for name in ("compileTitle", "buildTitleString"):
+		if hasattr(ChannelSelection, name):
+			setattr(ChannelSelection, name, _after_title(getattr(ChannelSelection, name)))
+			break
 	ChannelSelection._luma_patched = True
 
 

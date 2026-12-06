@@ -1,5 +1,15 @@
 [
  {
+  "version": "1.4.5",
+  "date": "2026-12-06",
+  "title": "Flags at the top of the channel list",
+  "changes": [
+   "The top of the channel list shows the country's flag and name - and the category, like Polska · News - instead of \"User bouquets/../All channels\". It changes as you flick through the countries with P+ / P-.",
+   "Favourites and other lists show their own name with an icon.",
+   "Wi-Fi and IP settings: the letters for the number keys (shown on the Wi-Fi name and password rows) sit under \"Right now\" in the Luma TV look, instead of being cut off at the right edge of the screen."
+  ]
+ },
+ {
   "version": "1.4.4",
   "date": "2026-12-06",
   "title": "Updates always go straight to the newest version",

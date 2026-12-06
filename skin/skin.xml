@@ -279,7 +279,7 @@
 		<widget source="VKeyIcon" conditional="VKeyIcon" render="Pixmap" pixmap="buttons/key_text.png" position="1720,975" size="52,38" alphatest="blend" zPosition="2">
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget name="HelpWindow" position="1720,860" size="1,1" transparent="1" zPosition="1" alphatest="on"/>
+		<widget name="HelpWindow" position="1230,588" size="1,1" transparent="1" zPosition="1" alphatest="on"/>
 	</screen>
 
 	<screen name="WlanScan" position="fill" title="Choose a Wi-Fi network" flags="wfNoBorder" backgroundColor="#100A0F1C">
@@ -328,8 +328,8 @@
 
 	<screen name="ChannelSelectionTemplate" title="Channel Selection" position="fill" flags="wfNoBorder">
 		<!-- Luma TV 1.3.0: guide-style channel list inside the safe area, with its own colour buttons -->
+		<!-- Luma TV 1.4.5: the title is in ChannelSelection (flag + country) and SimpleChannelSelection below -->
 		<ePixmap pixmap="backgrounds/bg_main.png" position="0,0" size="1920,1080" zPosition="-10"/>
-		<widget source="Title" render="Label" position="110,58" size="1060,56" font="Medium;36" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center"/>
 		<widget source="global.CurrentTime" render="Label" position="1500,58" size="300,56" font="Medium;44" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center">
 			<convert type="ClockToText">Format:%H:%M</convert>
 		</widget>
@@ -374,4 +374,38 @@
 		<ePixmap pixmap="buttons/blue.png" position="1400,977" size="34,34" alphatest="blend" zPosition="2"/>
 		<widget name="key_blue" position="1446,974" size="370,40" font="Regular;32" foregroundColor="foreground" backgroundColor="black" transparent="1" noWrap="1" halign="left" valign="center" zPosition="2"/>
 	</screen>
+
+	<screen name="ChannelSelection" position="fill" title="Channel Selection" flags="wfNoBorder">
+		<!-- Luma TV 1.4.5: the top shows the flag and name of the country (and the category) and changes with P+ / P- -->
+		<panel name="ChannelSelectionTemplate"/>
+		<panel name="KeyMenuInfoTemplate"/>
+		<widget name="LumaFlag" conditional="LumaFlag" position="110,62" size="72,48" alphatest="blend" zPosition="2"/>
+		<widget source="Title" render="Label" position="198,58" size="620,56" font="Medium;40" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center"/>
+		<widget source="LumaHint" conditional="LumaHint" render="Label" position="830,58" size="340,56" font="Regular;26" foregroundColor="grey" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center"/>
+	</screen>
+
+	<screen name="SimpleChannelSelection" position="fill" title="Channel Selection" flags="wfNoBorder">
+		<panel name="ChannelSelectionTemplate"/>
+		<widget source="Title" render="Label" position="110,58" size="1060,56" font="Medium;36" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center"/>
+	</screen>
+
+	<screen name="NumericalTextInputHelpDialog" position="center,700" size="590,226" flags="wfNoBorder" backgroundColor="#00131B2E" zPosition="5">
+		<!-- Luma TV 1.4.5: the letters on each number key, shown while a name or password row is selected.
+		     Screens move it to their HelpWindow spot; it's 590 wide so it fits beside the Wi-Fi settings.
+		     key0's cell is as wide as the widest key text at this size, so OpenPLi never has to shrink the font. -->
+		<eLabel position="0,0" size="590,3" backgroundColor="accent" zPosition="1"/>
+		<widget name="key1" position="8,12" size="206,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key2" position="218,12" size="206,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key3" position="428,12" size="154,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key4" position="8,64" size="206,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key5" position="218,64" size="206,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key6" position="428,64" size="154,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key7" position="8,116" size="206,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key8" position="218,116" size="206,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key9" position="428,116" size="154,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="help1" position="8,168" size="206,48" font="Regular;24" foregroundColor="grey" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="key0" position="218,168" size="206,48" font="Regular;24" foregroundColor="foreground" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+		<widget name="help2" position="428,168" size="154,48" font="Regular;24" foregroundColor="grey" backgroundColor="#00131B2E" halign="center" valign="center" zPosition="1"/>
+	</screen>
+
 </skin>

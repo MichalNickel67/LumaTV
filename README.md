@@ -15,7 +15,8 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   Fit to screen, All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
 - **GUIDE** opens the Luma TV guide (it can be switched back to OpenPLi's in Luma TV settings > Screen and look).
 - **Channel list**: Red Countries, Green the categories of the country you're in, Yellow show/hide paid channels,
-  Blue Favourites. **P+ / P-** jump to the next or previous country.
+  Blue Favourites. **P+ / P-** jump to the next or previous country. The top of the list shows the country's flag
+  and name (and the category), not OpenPLi's "User bouquets/../All channels" path.
 - **Luma TV settings**: Channels, Screen and look, Network & Wi-Fi, Updates, What's new and About this box.
 
 ## Network & Wi-Fi

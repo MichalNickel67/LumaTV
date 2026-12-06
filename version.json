@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "date": "2026-12-06",
-  "notes": "Updates now go straight to the newest version, however many you've missed, and new versions show up as soon as they're out. Also has everything from 1.4.2 and 1.4.3: a fixed IP that just works, P+/P- change country, GREEN shows categories, network screens in the Luma TV look, Update OpenPLi.",
+  "notes": "The top of the channel list shows the country's flag and name, and changes as you flick through countries with P+ / P-. The number-key letters in the Wi-Fi settings are no longer cut off at the edge of the screen.",
   "history": [
+    {
+      "version": "1.4.5",
+      "title": "Flags at the top of the channel list"
+    },
     {
       "version": "1.4.4",
       "title": "Updates always go straight to the newest version"
@@ -63,7 +67,7 @@
       "src": "skin/skin.xml",
       "dest": "skin.xml",
       "base": "skin",
-      "sha256": "4271028d824b5b55663e4b2a3fd9fdc14c4b554f2fed61b4fd5ce36bc7fd86d9"
+      "sha256": "dc35fc08767a00265a96c74a10cc0e654625b965d724add71670a4877ecba031"
     },
     {
       "src": "skin/menu/check_fill.png",
@@ -147,13 +151,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "4099fd8d6085c856e852d9bd151ded71057623b5b56ae2549b19a6c18df4c09d"
+      "sha256": "27ca75468bb98137feed4b8cdcf661250392b7425713090ce53b3a8e1066caab"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "776b4806c2a854cebad14628f12d12e1e7cb762dba25ce9d9bec78f97b3473a9"
+      "sha256": "7df55c497f000c4b40d4d82db1e427a50ce3f4d71498fbed5b2806c03c6c9044"
     },
     {
       "src": "plugin/countries.json",
@@ -171,7 +175,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "7a271ce06e52d9ace0482eb51d2b8878fed732ea1974fad83d91b0bcaa67f398"
+      "sha256": "f36037cd09bfea0c118faec8d9abcef071739b13658d1e7eb53e0c162f201af4"
     },
     {
       "src": "plugin/icons/all.png",
