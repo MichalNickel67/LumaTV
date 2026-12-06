@@ -3171,8 +3171,8 @@ class WifiNetworks(LumaList):
 			self.close()
 			return
 		choices = [(u"Type the password again", "retry")]
-		if self.old_config is not None and self.old_name and self.old_name != name:
-			choices.append((_n(u"Go back to %s" % self.old_name), "back"))
+		if self.old_config is not None and self.old_name:  # the settings that worked before, even for the same network
+			choices.append((_n(u"Go back to %s" % self.old_name if self.old_name != name else u"Go back to the password that worked"), "back"))
 		choices.append((u"Close", "close"))
 
 		def answered(choice):

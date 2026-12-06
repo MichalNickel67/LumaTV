@@ -1,5 +1,13 @@
 [
  {
+  "version": "1.4.7",
+  "date": "2026-12-06",
+  "title": "Safer Wi-Fi password changes",
+  "changes": [
+   "If you type the password again for the Wi-Fi network the box is on and it's wrong, \"Go back to the password that worked\" puts the old one back."
+  ]
+ },
+ {
   "version": "1.4.6",
   "date": "2026-12-06",
   "title": "Simpler Wi-Fi, and hiding channels from the channel list",

@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "date": "2026-12-06",
-  "notes": "Simpler Wi-Fi: pick your network, type the password, and the box connects and says Connected. The box's name is in Network & Wi-Fi, fixed IP in Advanced settings. Hide a channel with MENU in the channel list. Modern on/off switches.",
+  "notes": "Simpler Wi-Fi: pick your network, type the password, and the box connects and says Connected (a wrong password can be undone). The box's name is in Network & Wi-Fi, fixed IP in Advanced settings. Hide a channel with MENU in the channel list. Modern on/off switches.",
   "history": [
+    {
+      "version": "1.4.7",
+      "title": "Safer Wi-Fi password changes"
+    },
     {
       "version": "1.4.6",
       "title": "Simpler Wi-Fi, and hiding channels from the channel list"
@@ -167,13 +171,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "9f90c75cd782b658be2801dfc2ebfa346b88c957303496eedfe51c1e7ba58bf0"
+      "sha256": "b42a1131c093888766f0be6385121617727d60b37e60842608cc9392dc7d0208"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "d995c3fea7769060145335f1889aefbcab8a144e248e50faab6e3be8cafa2144"
+      "sha256": "b1e8c08341fe89672ed1b2f8fc333f73178892388803793d3138c275a8b71db2"
     },
     {
       "src": "plugin/countries.json",
@@ -191,7 +195,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "e610087c0d59286cfe5e1693e75d6d07bf0606ec9321960ef7170c7f141fd69d"
+      "sha256": "b1e7bd2291054283f58f8d2186a38e2a786734a2d8674d4e12a35af42b96bea9"
     },
     {
       "src": "plugin/icons/all.png",
