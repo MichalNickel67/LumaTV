@@ -2000,7 +2000,7 @@ def ask_hide_channel(session, sref, done=None):
 			else:
 				note()
 
-	session.openWithCallback(answered, MessageBox, _n(u"Hide %s?\n\nIt won't be in any channel list." % name), MessageBox.TYPE_YESNO)
+	session.openWithCallback(_safe(answered), MessageBox, _n(u"Hide %s?\n\nIt won't be in any channel list." % name), MessageBox.TYPE_YESNO)
 
 
 def open_home(session, all_settings):
@@ -2047,6 +2047,16 @@ def open_home(session, all_settings):
 
 GUIDE_HINT = u"OK  watch        LEFT / RIGHT  earlier / later        INFO  more        EXIT  back"
 _guide_picons = {}
+
+
+def _safe(function):
+	"""Run a button action without letting an error take the box down (enigma2 stops on uncaught errors)."""
+	def run(*args):
+		try:
+			return function(*args)
+		except Exception as e:
+			_log("%s failed: %s" % (getattr(function, "__name__", "action"), e))
+	return run
 
 
 def _clock(t):
@@ -2147,24 +2157,25 @@ class LumaGuide(Screen):
 		self["hint"] = StaticText(_n(GUIDE_HINT))
 		self["key_blue"] = StaticText("Countries")
 		self["actions"] = ActionMap(["OkCancelActions", "DirectionActions", "EPGSelectActions"], {
-			"ok": self.watch,
+			"ok": _safe(self.watch),
 			"cancel": self.close,
-			"left": lambda: self.shift(-1),
-			"right": lambda: self.shift(1),
-			"prevDay": lambda: self.shift(-24),
-			"nextDay": lambda: self.shift(24),
-			"info": self.more,
-			"blue": self.pick_country,
-			"nextBouquet": lambda: self.step_country(1),
-			"prevBouquet": lambda: self.step_country(-1),
+			"left": _safe(lambda: self.shift(-1)),
+			"right": _safe(lambda: self.shift(1)),
+			"prevDay": _safe(lambda: self.shift(-24)),
+			"nextDay": _safe(lambda: self.shift(24)),
+			"info": _safe(self.more),
+			"blue": _safe(self.pick_country),
+			"nextBouquet": _safe(lambda: self.step_country(1)),
+			"prevBouquet": _safe(lambda: self.step_country(-1)),
 		}, -1)
-		self["list"].onSelectionChanged.append(self.selected)
-		self.onLayoutFinish.append(self.fill)
+		self["list"].onSelectionChanged.append(_safe(self.selected))
+		self.onLayoutFinish.append(_safe(self.fill))
 		self.onClose.append(_guide_picons.clear)
 
 	def fill(self):
 		country = self.country
-		channels = [(s, n) for n, s in (country_categories(country)[0]["channels"] if country else [])]
+		cats = country_categories(country) if country else []
+		channels = [(s, n) for n, s in (cats[0]["channels"] if cats else [])]
 		self.when = None
 		if self.offset:
 			self.when = int(time.time()) // 3600 * 3600 + self.offset * 3600
@@ -2577,16 +2588,27 @@ def match_tv(session, quiet=False):
 			_show(session, "The picture already matches your TV: %s." % label, 6)
 		return
 	signature = " ".join(sorted(tv_modes()[0]))
-	_set_video(port, new_mode, new_rate)
+	try:
+		_set_video(port, new_mode, new_rate)
+	except Exception as e:
+		_log("picture size %s %s not possible: %s" % (new_mode, new_rate, e))
+		config.plugins.lumatv.tv_seen.value = signature  # don't ask again about this TV
+		_save(config.plugins.lumatv.tv_seen)
+		if not quiet:
+			_show(session, "The box can't send %s.\n\nYou can choose a picture size in All settings > System > Audio/Video." % label, 12)
+		return
 
 	def answered(keep):
 		config.plugins.lumatv.tv_seen.value = signature
 		_save(config.plugins.lumatv.tv_seen)
-		if keep:
-			_set_video(port, new_mode, new_rate, save=True)
-			_log("picture matched to the TV:", new_mode, new_rate)
-		else:
-			_set_video(port, mode, rate)
+		try:
+			if keep:
+				_set_video(port, new_mode, new_rate, save=True)
+				_log("picture matched to the TV:", new_mode, new_rate)
+			else:
+				_set_video(port, mode, rate)
+		except Exception as e:
+			_log("picture size:", e)
 
 	text = "The picture is now %s to match your TV.\n\nCan you see this clearly? If you don't answer, it goes back in 20 seconds." % label
 	try:
