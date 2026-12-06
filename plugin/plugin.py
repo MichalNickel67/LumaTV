@@ -2652,6 +2652,10 @@ def open_network(session, parent):
 		def refresh(*answer):
 			screen.refresh()
 
+		def changed(*answer):
+			network_changed(session)
+			screen.refresh()
+
 		if key == "wifi":
 			try:
 				from Plugins.SystemPlugins.WirelessLan.plugin import WlanScan
@@ -2662,7 +2666,7 @@ def open_network(session, parent):
 			def picked(name=None, *rest):
 				if name:  # set the password (and the address) for the chosen network
 					from Screens.NetworkSetup import AdapterSetup
-					open_with_callback(session, refresh, AdapterSetup, iface, name)
+					open_with_callback(session, changed, AdapterSetup, iface, name)
 				else:
 					try:
 						from Plugins.SystemPlugins.WirelessLan.Wlan import iStatus
@@ -2673,12 +2677,12 @@ def open_network(session, parent):
 			open_with_callback(session, picked, WlanScan, iface)
 		elif key == "ip":
 			from Screens.NetworkSetup import AdapterSetup
-			open_with_callback(session, refresh, AdapterSetup, iface)
+			open_with_callback(session, changed, AdapterSetup, iface)
 		elif key == "test":
 			open_with_callback(session, refresh, ConnectionTest)
 		elif key == "all":
 			from Screens.NetworkSetup import AdapterSetupConfiguration
-			open_with_callback(session, refresh, AdapterSetupConfiguration, iface)
+			open_with_callback(session, changed, AdapterSetupConfiguration, iface)
 
 	parent.open_child("Network & Wi-Fi", build, select, NETWORK_HINT, layout="info")
 
@@ -3224,6 +3228,131 @@ def _patch_network_setup():
 	AdapterSetup.createSetup = createSetup
 	AdapterSetup.layoutFinished = layoutFinished
 	AdapterSetup._luma_patched = True
+
+
+# ---------------------------------------------------------------- a fixed (static) IP that just works
+
+RESOLV_CONF = "/etc/resolv.conf"
+PUBLIC_DNS = [8, 8, 8, 8]  # a backup DNS server after the router's
+
+
+def _ip(text):
+	try:
+		parts = [int(x) for x in text.strip().split(".")]
+	except (ValueError, AttributeError):
+		return None
+	return parts if len(parts) == 4 and all(0 <= x <= 255 for x in parts) and any(parts) else None
+
+
+def resolv_nameservers():
+	"""The DNS servers the box is using now (from /etc/resolv.conf)."""
+	found = []
+	try:
+		with open(RESOLV_CONF) as f:
+			for line in f:
+				words = line.split()
+				if len(words) > 1 and words[0] == "nameserver":
+					ip = _ip(words[1])
+					if ip and ip not in found:
+						found.append(ip)
+	except (IOError, OSError):
+		pass
+	return found
+
+
+def default_dns(gateway=None, known=None):
+	"""DNS servers for a fixed IP: the ones in use now, otherwise the router; then a public one as a backup."""
+	servers = [list(s) for s in (known or []) if s and any(s)]
+	if not servers and gateway and any(gateway):
+		servers.append(list(gateway))
+	if PUBLIC_DNS not in servers:
+		servers.append(list(PUBLIC_DNS))
+	return servers[:2]
+
+
+def ensure_dns():
+	"""A fixed IP saved without DNS servers leaves the box unable to find anything online ("Temporary
+	failure in name resolution"). Put the router and a public DNS server in place, now and for next time.
+	Returns True if it changed anything."""
+	if resolv_nameservers():
+		return False
+	try:
+		from Components.Network import iNetwork
+		names = list(iNetwork.getAdapterList() or [])
+	except Exception:
+		return False
+	for iface in names:
+		ip = iNetwork.getAdapterAttribute(iface, "ip")
+		if iNetwork.getAdapterAttribute(iface, "dhcp") or not ip or not any(ip):
+			continue
+		configured = iNetwork.getAdapterAttribute(iface, "dns-nameservers") or []
+		dns = [list(s) for s in configured if s and any(s)] or default_dns(iNetwork.getAdapterAttribute(iface, "gateway"))
+		try:
+			_write_bytes(os.path.realpath(RESOLV_CONF), _b("".join("nameserver %d.%d.%d.%d\n" % tuple(s) for s in dns)))
+		except (IOError, OSError) as e:
+			_log("couldn't set the DNS servers:", e)
+			return False
+		if not configured:  # and keep them for the next start
+			try:
+				iNetwork.setAdapterAttribute(iface, "dns-nameservers", dns)
+				iNetwork.writeNetworkConfig()
+			except Exception as e:
+				_log("couldn't save the DNS servers:", e)
+		_log("fixed IP on %s had no DNS server: now using %s" % (iface, ", ".join("%d.%d.%d.%d" % tuple(s) for s in dns)))
+		return True
+	return False
+
+
+def _patch_static_ip():
+	"""Switching Get the IP address automatically to no keeps everything that works now - address,
+	subnet mask, router - and fills in the DNS servers too, so nothing else needs typing in."""
+	from Screens.NetworkSetup import AdapterSetup
+	if getattr(AdapterSetup, "_luma_static", False):
+		return
+	original_config = AdapterSetup.createConfig
+	original_apply = AdapterSetup.applyConfig
+
+	def suggested(self):
+		from Components.Network import iNetwork
+		gateway = self.gatewayConfigEntry.value if self.hasGatewayConfigEntry.value else iNetwork.getAdapterAttribute(self.iface, "gateway")
+		return default_dns(gateway, iNetwork.getNameservers() or resolv_nameservers())
+
+	def createConfig(self, *args, **kwargs):
+		original_config(self, *args, **kwargs)
+		try:
+			if self.primaryDNS.value == [0, 0, 0, 0] and self.secondaryDNS.value == [0, 0, 0, 0]:
+				dns = suggested(self)
+				for entry, value in zip((self.primaryDNS, self.secondaryDNS), dns):
+					entry.default = list(value)
+					entry.value = list(value)
+		except Exception as e:
+			_log("fixed IP: couldn't suggest DNS servers:", e)
+
+	def applyConfig(self, ret=False, *args, **kwargs):
+		try:
+			if ret and not self.dhcpConfigEntry.value and self.primaryDNS.value == [0, 0, 0, 0] and self.secondaryDNS.value == [0, 0, 0, 0]:
+				dns = suggested(self)
+				self.primaryDNS.value = list(dns[0])
+				if len(dns) > 1:
+					self.secondaryDNS.value = list(dns[1])
+				_log("fixed IP saved without DNS: using", dns)
+		except Exception as e:
+			_log("fixed IP: couldn't fill in DNS servers:", e)
+		return original_apply(self, ret, *args, **kwargs)
+
+	AdapterSetup.createConfig = createConfig
+	AdapterSetup.applyConfig = applyConfig
+	AdapterSetup._luma_static = True
+
+
+def network_changed(session):
+	"""After the network settings change: make sure a fixed IP has DNS, then look for updates."""
+	try:
+		ensure_dns()
+	except Exception as e:
+		_log("network check:", e)
+	if _updater is not None and not Screens.Standby.inStandby:
+		later(15, _updater.check, True, "network")
 
 
 OPENPLI_ONLINE = "http://downloads.openpli.org/online.php"  # what OpenPLi's own update checks first (and gives it 5 seconds)
@@ -3787,6 +3916,16 @@ class Updater(object):
 	def failed(self, message, silent, reason="menu"):
 		self.busy = False
 		_log("update check failed (%s): %s" % (reason, message))
+		text = message or ""
+		if reason != "dns" and ("name resolution" in text or "Errno -2" in text or "Errno -3" in text):
+			try:
+				fixed = ensure_dns()
+			except Exception as e:
+				_log("DNS check:", e)
+				fixed = False
+			if fixed:
+				later(2, self.check, silent, "dns")
+				return
 		if not silent:
 			open_screen(self.session, MessageBox, "Couldn't reach GitHub.\n\nCheck the box is connected to the internet (Menu > Setup > Network), then try again.\n\n%s" % message, MessageBox.TYPE_ERROR, timeout=20)
 			return
@@ -3966,7 +4105,7 @@ def _patch_guide_button():
 	InfoBarEPG._luma_patched = True
 
 
-for _patch in (_patch_channel_selection, _patch_main_menu, _patch_guide_button, _patch_network_setup):
+for _patch in (_patch_channel_selection, _patch_main_menu, _patch_guide_button, _patch_network_setup, _patch_static_ip):
 	try:
 		_patch()
 	except Exception as e:
@@ -4037,6 +4176,13 @@ def _boot_logos():
 		get_logos(_updater.session, "popup")
 
 
+def _boot_dns():
+	try:
+		ensure_dns()
+	except Exception as e:
+		_log("DNS check:", e)
+
+
 def _boot_channels():
 	for name, task in (("lock icons", show_lock_icons), ("country lists", ensure_bouquets), ("start-up picture", lambda: apply_bootlogo(config.plugins.lumatv.bootlogo.value))):
 		try:
@@ -4071,6 +4217,7 @@ def sessionstart(reason, session=None, **kwargs):
 			pass
 		global _live
 		_live = LiveCheck(session)
+		later(5, _boot_dns)
 		later(8, _boot_channels)
 		later(BOOT_DELAY, _boot_check)
 		later(60, auto_match_tv, session)

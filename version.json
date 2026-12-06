@@ -1,9 +1,9 @@
 {
   "name": "Luma TV",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "date": "2026-12-06",
-  "notes": "P+/P- change country in the channel list and GREEN shows its categories. Network screens and messages in the Luma TV look (Wi-Fi password instead of Encryption key). Test the connection, Update OpenPLi, subscriptions page, version on the start-up picture.",
-  "package": "releases/lumatv_1.4.2_all.ipk",
+  "notes": "A fixed (static) IP now just works: the address, router and DNS are filled in for you. Also includes 1.4.2: P+/P- change country, GREEN shows categories, network screens in the Luma TV look, Update OpenPLi, version on the start-up picture.",
+  "package": "releases/lumatv_1.4.3_all.ipk",
   "files": [
     {
       "src": "skin/skin.xml",
@@ -93,13 +93,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "793596705e0bc952cc3194b30fadcd833115bcbc3f2bf9944931c6b186215e9d"
+      "sha256": "cfec6a5c9d24eaeb34991481c2cd229d9eab300b0568622e401358b8539529a5"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "7d7df41a8e001acad16930009730cce9619fe474458fba1d89a064431344fb83"
+      "sha256": "8062849ccec8731bfbb17020828ef744141c3bc0ea1f6a178c480fd48d38d68e"
     },
     {
       "src": "plugin/countries.json",
@@ -117,7 +117,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "c9a14e696413e0b86c52c530c27fc6d45d91ab3a9420a9674a2ad13c9ec666b3"
+      "sha256": "1b5f5e0aa4bf4dbe9b34b3b2e4db7d070598ddd842d023ff5e5ae33dee9ff206"
     },
     {
       "src": "plugin/icons/all.png",

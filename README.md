@@ -7,7 +7,7 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   [LumaTV-USB-install.zip](https://github.com/MichalNickel67/LumaTV/raw/main/releases/LumaTV-USB-install.zip)
   (always the latest version) and follow [INSTALL.md](INSTALL.md)
   (copy the `.ipk` onto a stick, plug it in, Install extensions, restart, say Yes to the Luma TV look).
-- **Over the network:** `opkg install https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.2_all.ipk`
+- **Over the network:** `opkg install https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.3_all.ipk`
 - After installing, the box offers to switch to the Luma TV look (or: **Menu > Setup > System > GUI settings > Skin > LumaTV**).
 
 ## Menus
@@ -24,6 +24,9 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - **IP address**: OpenPLi's adapter settings. For a fixed (static) IP, set Use DHCP to No and fill in the address,
   netmask, gateway and DNS.
 - **Wi-Fi and IP settings** use plain names (Wi-Fi password, Subnet mask, Router address) in the Luma TV look.
+- **Fixed (static) IP:** switching off *Get the IP address automatically* keeps the address, subnet mask and router that
+  work now and fills in the DNS servers (the router, then 8.8.8.8), so nothing else needs typing. If a fixed IP ever has
+  no DNS servers, Luma TV puts them in at start-up and before looking for updates (`ensure_dns()`).
 - **Test the connection** checks the Wi-Fi, the address, name lookups, GitHub and OpenPLi's update server, and marks
   each one OK, slow or failing. **More network settings (OpenPLi)** opens OpenPLi's own network menu.
 
