@@ -81,6 +81,13 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - When the box starts, when it's switched on from standby, and every 6 hours while it's on, it reads `version.json`
   from this repo. If there's a newer version it asks **Update now / Not now / Skip this version**, once live TV is
   showing (not over a menu). Nothing updates without asking.
+- **An update always goes straight to the newest version**, however many the box has missed: `version.json` lists
+  every file of the latest Luma TV, and the question lists the versions it brings (from `history`).
+- The box asks GitHub's API for the newest commit on `main` and reads `version.json` and every file from that exact
+  commit. (`raw.githubusercontent.com` keeps copies of files on `main` for 5 minutes or more, and a `?t=` on the
+  address doesn't get round it, so boxes could be offered the previous version.) If the API can't be reached it reads
+  `main` instead. Just before installing it looks once more, so a version published while the question was on screen
+  is the one installed; a question that has waited over 30 minutes checks again before it's shown.
 - If the box isn't online yet (Wi-Fi still connecting), it tries again after 30 s, 1, 2, 5, 10 and 30 minutes.
   "Not now" waits until the next restart or 12 hours. What happened is written to `/tmp/lumatv.log`.
 - **Update now** opens the update screen: downloading, then installing, each with a progress bar (every file is checked
@@ -99,11 +106,13 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Releasing an update
 1. Add the version to `plugin/changelog.json` (newest first, plain English).
-2. Build the package: `tools/build_lumatv.py <version>` (it also puts the version on the start-up picture) and put it
-   in `releases/`, with `releases/LumaTV-USB-install.zip` (the `.ipk` plus the install guide as a text file).
+2. Build the package: `tools/build_lumatv.py <version>` (it also puts the version on the start-up picture).
+   The USB download (`releases/LumaTV-USB-install.zip`) doesn't need a new copy every time: a box installed from it
+   offers the newest version as soon as it's online.
 3. Copy changed skin files into `skin/` and plugin files into `plugin/`.
 4. Run `tools/make_manifest.py <version> "<notes shown on the TV>"`. It lists every file under `skin/` and `plugin/`
-   with its SHA-256 in `version.json`:
+   with its SHA-256 in `version.json`, plus the title of every version (`history`, from the changelog; boxes on 1.4.3
+   or older show the notes instead):
    ```json
    {"src": "skin/skin.xml", "dest": "skin.xml", "base": "skin", "sha256": "..."}
    ```

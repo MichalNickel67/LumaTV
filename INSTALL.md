@@ -7,8 +7,10 @@ channel logos and updates from GitHub.
 ## What you need
 - The box, connected to the TV and the satellite dish.
 - A USB stick formatted as **FAT32** (most sticks are).
-- The USB install file (always the latest version):
+- The USB install file:
   https://github.com/MichalNickel67/LumaTV/raw/main/releases/LumaTV-USB-install.zip
+  It can be a version or two behind. That's fine: once the box is online it offers the newest version and goes
+  straight to it.
 
 ## Steps
 1. **Copy the package onto the stick.** Unzip `LumaTV-USB-install.zip` on your computer. Copy the file
@@ -31,6 +33,7 @@ The start-up picture shows the Luma TV version in the bottom right corner.
 ## Updates
 - When a new version is on GitHub, the box asks **Update now / Not now / Skip this version** after it starts, once TV
   is showing. Nothing updates without asking. You can also check: **Luma TV settings > Updates > Check for updates now**.
+- An update always goes straight to the newest version, however many you've missed - one update, not one per version.
 - Without the internet: copy a newer `.ipk` onto a stick and use **Luma TV settings > Updates > Update from USB stick**.
 
 ## Good to know

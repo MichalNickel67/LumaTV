@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.4.4",
+  "date": "2026-12-06",
+  "title": "Updates always go straight to the newest version",
+  "changes": [
+   "An update always installs the newest Luma TV in one go, however many versions you've missed - the question lists everything it brings.",
+   "The box now asks GitHub for the newest version directly, so it's offered as soon as it's out. Before, GitHub's file server could hand out the previous version for several minutes after a new one came out.",
+   "Just before installing, the box looks once more: if an even newer version came out while the question was on screen, it installs that one.",
+   "An update question that has waited a long time (you were in the menus) checks again before it's shown."
+  ]
+ },
+ {
   "version": "1.4.3",
   "date": "2026-12-06",
   "title": "A fixed (static) IP that just works",

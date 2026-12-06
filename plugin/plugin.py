@@ -88,6 +88,7 @@ SKIP_MOUNTS = ("net", "autofs")
 BOOT_DELAY = 25  # seconds after start-up before the first update check
 RETRY_DELAYS = (30, 60, 120, 300, 600, 1800)  # when GitHub can't be reached yet (Wi-Fi still connecting)
 RECHECK_HOURS = 6  # while the box stays on
+STALE_OFFER = 30 * 60  # an update question waiting longer than this checks GitHub again first
 E2 = "/etc/enigma2"
 
 LAMEDB = os.path.join(E2, "lamedb")
@@ -342,26 +343,68 @@ def _token():
 		return ""
 
 
-def fetch(path):
+def fetch(path, ref=None):
+	"""A file from the repo: from commit ref if given (always exactly that version), else the branch."""
 	token = _token()
 	if token:  # private repo: GitHub API with a read-only token
-		url = "https://api.github.com/repos/%s/contents/%s?ref=%s" % (REPO, quote(path), BRANCH)
+		url = "https://api.github.com/repos/%s/contents/%s?ref=%s" % (REPO, quote(path), ref or BRANCH)
 		headers = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github.raw"}
 	else:  # public repo
-		url = "https://raw.githubusercontent.com/%s/%s/%s?t=%d" % (REPO, BRANCH, quote(path), int(time.time()))
+		url = "https://raw.githubusercontent.com/%s/%s/%s" % (REPO, ref or BRANCH, quote(path))
 		headers = {}
 	headers["User-Agent"] = "LumaTV-Updater"
 	return urlopen(Request(url, headers=headers), timeout=25).read()
 
 
+def latest_commit():
+	"""The newest commit on the branch, asked of GitHub itself."""
+	url = "https://api.github.com/repos/%s/commits/%s" % (REPO, BRANCH)
+	headers = {"Accept": "application/vnd.github.sha", "User-Agent": "LumaTV-Updater"}
+	token = _token()
+	if token:
+		headers["Authorization"] = "Bearer " + token
+	sha = urlopen(Request(url, headers=headers), timeout=15).read()
+	if not isinstance(sha, str):
+		sha = sha.decode("ascii", "replace")
+	sha = sha.strip()
+	if not re.match(r"^[0-9a-f]{40}$", sha):
+		raise ValueError("GitHub didn't say which commit is the newest")
+	return sha
+
+
 def get_manifest():
-	data = fetch(MANIFEST)
+	"""The newest version.json. GitHub's file server keeps copies of files for 5 minutes or more after
+	they change (a ?t= on the address doesn't get round it), so it can still hand out the previous
+	version. Instead, ask GitHub which commit is the newest and read everything from that exact
+	commit: the box always sees the latest version, and the files always match the list."""
+	ref = None
+	try:
+		ref = latest_commit()
+	except Exception as e:
+		_log("couldn't ask GitHub for the newest commit, reading the branch instead:", e)
+	data = fetch(MANIFEST, ref)
 	if not isinstance(data, str):
 		data = data.decode("utf-8")
 	manifest = json.loads(data)
 	if not manifest.get("version"):
 		raise ValueError("version.json has no version")
+	manifest["_ref"] = ref  # the files come from the same commit
+	manifest["_fetched"] = time.time()
 	return manifest
+
+
+def update_summary(manifest, local):
+	"""What an update brings. It always goes straight to the newest version, so list every version
+	since the one on the box (the newest few, then how many more)."""
+	newer = [h for h in manifest.get("history") or [] if isinstance(h, dict) and is_newer(h.get("version"), local)]
+	if len(newer) < 2:
+		return manifest.get("notes", "")
+	lines = [u"One update takes you straight to %s, with everything since %s:" % (manifest["version"], local)]
+	for h in newer[:4]:
+		lines.append(u"•  %s  %s" % (h["version"], h.get("title", "")))
+	if len(newer) > 4:
+		lines.append(u"•  and %d earlier updates" % (len(newer) - 4))
+	return u"\n".join(lines)
 
 
 def _dest_path(entry):
@@ -386,7 +429,7 @@ def apply_update(manifest, report=None):
 	for entry in files:
 		if not entry.get("sha256"):
 			raise ValueError("%s has no checksum" % entry.get("src"))
-		data = fetch(entry["src"])
+		data = fetch(entry["src"], manifest.get("_ref"))
 		if entry.get("encoding") == "base64":
 			data = base64.b64decode(data)
 		if hashlib.sha256(data).hexdigest() != entry["sha256"].lower():
@@ -3635,10 +3678,29 @@ def _offer_skin(session):
 
 # ---------------------------------------------------------------- the update screen
 
+def newest_manifest(manifest, report=None):
+	"""Just before installing: if an even newer version has come out since the question was asked,
+	install that one instead. Runs in the worker thread."""
+	try:
+		fresh = get_manifest()
+	except Exception as e:
+		_log("couldn't look again before updating, installing %s:" % manifest["version"], e)
+		return manifest
+	if is_newer(fresh["version"], manifest["version"]):
+		_log("an even newer version came out: installing %s instead of %s" % (fresh["version"], manifest["version"]))
+		if report:
+			report("version", fresh["version"], 0)
+		return fresh
+	return manifest
+
+
 def github_job(manifest):
-	"""Update from GitHub, in a worker thread."""
+	"""Update from GitHub, in a worker thread: the newest version there is, in one go."""
+	def work(report):
+		return apply_update(newest_manifest(manifest, report), report)
+
 	def job(report, finished):
-		d = threads.deferToThread(apply_update, manifest, report)
+		d = threads.deferToThread(work, report)
 		d.addCallbacks(lambda result: finished(None), lambda failure: finished(failure.getErrorMessage() or "unknown error"))
 	return job
 
@@ -3703,6 +3765,7 @@ class UpdateScreen(Screen):
 		self.source = source
 		self.state = (self.stage, 0, 0)  # written by the job (possibly from a worker thread)
 		self.result = None  # "ok", or what went wrong
+		self.newest = None  # set if a newer version turned up just before downloading
 		self.shown = 0.0
 		self.held = 0.0
 		self.over = False
@@ -3724,6 +3787,9 @@ class UpdateScreen(Screen):
 		self.tick()
 
 	def report(self, stage, done, total):
+		if stage == "version":
+			self.newest = done  # a single assignment: safe from a worker thread
+			return
 		self.state = (stage, done, total)  # a single assignment: safe from a worker thread
 
 	def finished(self, error):
@@ -3736,6 +3802,9 @@ class UpdateScreen(Screen):
 			if self.result not in (None, "ok"):
 				self.failed(self.result)
 				return
+			if self.newest and self.newest != self.version:
+				self.version = self.newest
+				self["title"].text = _n(u"Updating Luma TV to %s" % self.version)
 			stage, done, total = self.state
 			here = self.stages.index(self.stage)
 			there = self.stages.index(stage) if stage in self.stages else here
@@ -3884,6 +3953,9 @@ class Updater(object):
 			later(20, self.offer_when_watching, manifest)
 			return
 		self.waiting = False
+		if time.time() - manifest.get("_fetched", 0) > STALE_OFFER:
+			self.check(silent=True, reason="fresh")  # look again rather than offer an old version
+			return
 		self.offer(manifest)
 
 	def offer(self, manifest):
@@ -3891,7 +3963,7 @@ class Updater(object):
 			return
 		self.asking = True
 		local = installed_version()
-		notes = manifest.get("notes", "")
+		notes = update_summary(manifest, local)
 		text = "%s %s is available. You have %s.%s\n\nUpdate now?" % (NAME, manifest["version"], local, ("\n\n" + notes) if notes else "")
 		choices = [("Update now", "update"), ("Not now", "later"), ("Skip this version", "skip")]
 		if open_with_callback(self.session, lambda answer: self.answered(answer, manifest), MessageBox, _n(text), MessageBox.TYPE_YESNO, list=choices) is None:
