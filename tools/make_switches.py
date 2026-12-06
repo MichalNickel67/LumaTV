@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draw Luma TV's on/off switches (menu/switch_on.png, menu/switch_off.png) for yes/no settings.
+"""Draw Luma TV's on/off switches (menu/switch_on.png, menu/switch_off.png) for yes/no settings,
+and the rounded LOCKED badge of the info bar (menu/badge_locked.png: OpenPLi 8 has no cornerRadius).
 
 Usage: tools/make_switches.py FOLDER [FOLDER...]   (each a skin folder; menu/ is created)
 """
@@ -31,6 +32,16 @@ def switch(on):
     return img.resize((W, H), Image.LANCZOS)
 
 
+BADGE = (132, 32, 8, (245, 158, 11, 255))  # width, height, corner radius, #F59E0B
+
+
+def badge():
+    w, h, r, colour = BADGE
+    img = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+    ImageDraw.Draw(img).rounded_rectangle((0, 0, w * S - 1, h * S - 1), r * S, fill=colour)
+    return img.resize((w, h), Image.LANCZOS)
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -38,7 +49,8 @@ def main():
         os.makedirs(os.path.join(folder, "menu"), exist_ok=True)
         for on, name in ((True, "switch_on.png"), (False, "switch_off.png")):
             switch(on).save(os.path.join(folder, "menu", name), optimize=True)
-        print("switches written to", os.path.join(folder, "menu"))
+        badge().save(os.path.join(folder, "menu", "badge_locked.png"), optimize=True)
+        print("switches and badge written to", os.path.join(folder, "menu"))
 
 
 if __name__ == "__main__":

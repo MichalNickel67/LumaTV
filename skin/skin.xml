@@ -84,7 +84,12 @@
 			<convert type="ServiceInfo">IsMultichannel</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
-		<widget source="session.CurrentService" render="FixedLabel" text="LOCKED" position="1484,922" size="132,32" font="Bold;22" foregroundColor="#000A0F1C" backgroundColor="#00F59E0B" cornerRadius="8" halign="center" valign="center" zPosition="3">
+		<!-- Luma TV 1.4.10: the rounded badge is a picture, so it's the same on OpenPLi 8 (no cornerRadius there) and 9 -->
+		<widget source="session.CurrentService" render="Pixmap" pixmap="menu/badge_locked.png" position="1484,922" size="132,32" alphatest="blend" zPosition="3">
+			<convert type="ServiceInfo">IsCrypted</convert>
+			<convert type="ConditionalShowHide"/>
+		</widget>
+		<widget source="session.CurrentService" render="FixedLabel" text="LOCKED" position="1484,922" size="132,32" font="Bold;22" foregroundColor="#000A0F1C" backgroundColor="#00F59E0B" transparent="1" halign="center" valign="center" zPosition="4">
 			<convert type="ServiceInfo">IsCrypted</convert>
 			<convert type="ConditionalShowHide"/>
 		</widget>
@@ -362,7 +367,7 @@
 			<convert type="EventName">FullDescription</convert>
 		</widget>
 		<eLabel position="100,478" size="1720,1" backgroundColor="line"/>
-		<widget name="list" position="100,490" size="1720,464" itemHeight="58" itemHeightTwoLine="104" transparent="1" scrollbarMode="showOnDemand"
+		<widget name="list" position="100,490" size="1720,464" itemHeight="58" serviceItemHeight="58" itemHeightTwoLine="104" transparent="1" scrollbarMode="showOnDemand"
 			serviceNumberFont="Regular;32" serviceNameFont="Medium;34" serviceInfoFont="Regular;30" serviceRemainingInfoFont="Regular;28"
 			picServiceEventProgressbar="window/progress.png" progressbarHeight="10" progressBarWidth="120" progressPercentWidth="90" progressbarBorderWidth="0"
 			fieldMargins="20" nonplayableMargins="15" sidesMargin="20"

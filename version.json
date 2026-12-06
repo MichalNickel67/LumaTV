@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.9",
+  "version": "1.4.10",
   "date": "2026-12-06",
-  "notes": "Search for channels (Luma TV settings > Channels): finds which satellite the dish points at, searches it for free channels and offers the channel check. Boxes with no channels are offered it at start-up.",
+  "notes": "The same on every box: proper channel rows on OpenPLi 8, no Last Scanned list after a search, never starting on a channel that doesn't play here.",
   "history": [
+    {
+      "version": "1.4.10",
+      "title": "The same on every box"
+    },
     {
       "version": "1.4.9",
       "title": "Search for channels"
@@ -83,7 +87,13 @@
       "src": "skin/skin.xml",
       "dest": "skin.xml",
       "base": "skin",
-      "sha256": "81a13da20ffc74975468d7a19521979c71180d22c8f9d4fb95b37ec9f4645a4f"
+      "sha256": "5e4c3a8ac4c4c29a1ad0507d5917e80720cbbf07f11d62a1f68aa61d123c14f3"
+    },
+    {
+      "src": "skin/menu/badge_locked.png",
+      "dest": "menu/badge_locked.png",
+      "base": "skin",
+      "sha256": "8a8df866333219a5a8e611901eaf8564a463a37a3073d24bbf1b9874c7e468b6"
     },
     {
       "src": "skin/menu/check_fill.png",
@@ -185,13 +195,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "c060dc9720abeed0c19884de754e81421ed4bce23bab64301a53cca666076fe1"
+      "sha256": "e9a9d45db74060fac10a4fb060db0cc46324b6cb2f1ca99cdfa18fa73c27e392"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "436c20816ebb3d433272b4dc79146f7c5f5274f7a15c646f688b53012de40235"
+      "sha256": "35df6a9a9b852c3300d1066c773771de20bda2cb4531870babac485f3381e024"
     },
     {
       "src": "plugin/countries.json",
@@ -209,7 +219,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "d956eec90345a318bd0a40a2e8af4639c6f9e6bdc2eac6d11b110d57cc158cee"
+      "sha256": "06d02288196bfe0740f7145a52d4da9469f9767175a8756b663c310363c6d752"
     },
     {
       "src": "plugin/icons/all.png",

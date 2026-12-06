@@ -244,11 +244,17 @@ def _makedirs(folder):
 
 
 def _refresh_lists():
-	"""Re-read the channel list that is showing, without jumping to another list."""
+	"""Re-read the channel list that is showing, without jumping to another list. This is what OpenPLi
+	9's redrawServiceList does; OpenPLi 8 doesn't have it, and its refreshServiceList jumps back to the
+	saved list, so it's done here the same way on both."""
 	try:
-		from Components.ServiceList import redrawServiceList
-		redrawServiceList()
-		return
+		from Screens.InfoBar import InfoBar
+		instance = InfoBar.instance  # a Screen is a dict: test for None, not for truth
+		csel = getattr(instance, "servicelist", None) if instance is not None else None
+		if csel is not None and getattr(csel, "servicelist", None) is not None:
+			csel.servicelist.setMode(csel.servicelist.mode)
+			csel.servicelist.resetRoot()
+			return
 	except Exception:
 		pass
 	try:
@@ -818,9 +824,13 @@ def write_bouquets(catalog):
 	if os.path.exists(path):
 		with open(path, "rb") as f:
 			old = f.read().split(b"\n")
-	keep = [line.rstrip(b"\r") for line in old if line.strip() and b".luma_" not in line]
+	keep = [line.rstrip(b"\r") for line in old if line.strip() and b".luma_" not in line and _b(LAST_SCANNED) not in line]
 	header = keep.pop(0) if keep and keep[0].startswith(b"#NAME") else b"#NAME User - bouquets (TV)"
 	_write_lines(path, [header] + tops + keep)
+	try:
+		os.remove(os.path.join(E2, LAST_SCANNED))  # OpenPLi's "Last Scanned" list: Luma TV sorts the channels itself
+	except OSError:
+		pass
 	for name in os.listdir(E2):
 		if (name.startswith("userbouquet.luma_") or name.startswith("subbouquet.luma_")) and name not in written:
 			try:
@@ -836,11 +846,25 @@ def is_flat(cc):
 	return not os.path.exists(os.path.join(E2, category_file(cc, "all")))
 
 
+LAST_SCANNED = "userbouquet.LastScanned.tv"  # OpenPLi makes it after every scan (lib/dvb/scan.cpp)
+
+
+def last_scanned_listed():
+	"""True while OpenPLi's "Last Scanned" list is in the list of channel lists (or its file is there)."""
+	if os.path.exists(os.path.join(E2, LAST_SCANNED)):
+		return True
+	try:
+		with open(os.path.join(E2, "bouquets.tv"), "rb") as f:
+			return _b(LAST_SCANNED) in f.read()
+	except (IOError, OSError):
+		return False
+
+
 def ensure_bouquets(force=False):
 	catalog = build_catalog()
 	digest = hashlib.sha256(json.dumps(catalog, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 	missing = any(not os.path.exists(os.path.join(E2, country_file(c["id"]))) for c in catalog.get("countries", []))
-	if force or missing or digest != config.plugins.lumatv.catalog_hash.value:
+	if force or missing or last_scanned_listed() or digest != config.plugins.lumatv.catalog_hash.value:
 		write_bouquets(catalog)
 		config.plugins.lumatv.catalog_hash.value = digest
 		_save(config.plugins.lumatv.catalog_hash)
@@ -1828,6 +1852,10 @@ class ChannelCheck(Screen):
 				_log("lists after check:", e)
 			if config.plugins.lumatv.logos_auto.value:
 				later(3, auto_logos, self.session)
+			try:
+				ensure_good_channel(self.session, u"the channel that was on doesn't play here (channel check)")
+			except Exception as e:
+				_log("channel after the check:", e)
 		self.close(text)
 
 
@@ -2304,20 +2332,17 @@ class ChannelSearch(object):
 			% (len(everything), (u" (%d new)" % len(left)) if done else u"", _minutes(len(left)))), MessageBox.TYPE_YESNO)
 
 	def play(self):
-		"""The channel that was on, or else the first channel of the first list, so there's a picture."""
-		try:
-			if self.session.nav.getCurrentlyPlayingServiceReference() is not None:
+		"""A picture after the search, with the channel list on one of Luma TV's countries: the channel
+		OpenPLi's scan put on (OK on a found channel) or the one that was on before, if it's in Luma TV's
+		lists, or else the first channel of the first list. Never OpenPLi's "Last Scanned" list."""
+		catalog = build_catalog()
+		before = short_sref(self.previous.toString()) if self.previous is not None else None
+		for sref in (playing_sref(self.session), before):
+			country = country_of(catalog, sref) if sref else None
+			if country:
+				zap_to(self.session, sref, country["id"])
 				return
-		except Exception:
-			return
-		if self.previous is not None:
-			_play(self.session.nav, self.previous)
-			return
-		sref, cc = first_channel()
-		if sref and cc:
-			zap_to(self.session, sref, cc)
-		elif sref:
-			_play(self.session.nav, eServiceReference(sref))
+		go_to_first_channel(self.session, u"after the channel search")
 
 	def finish(self, text):
 		_searching[0] = False
@@ -2684,6 +2709,60 @@ def _service_name(sref):
 		return clean_name(info.getName(ref)) if info else u""
 	except Exception:
 		return u""
+
+
+def channel_works(sref):
+	"""False for a channel this box can't play: gone from the channel list, hidden, or found dead or
+	empty (no picture) by the channel check. Channels that haven't been checked get the benefit of the doubt."""
+	if not sref:
+		return False
+	checks = load_checks()
+	free = set(_read_lines(FREE_LIST))
+	mine = user_hidden()
+	for s, name, provider, has_ca, flags, stype in read_services():
+		if s == sref:
+			if s in mine or flags & DONT_SHOW:
+				return False
+			return channel_status(s, has_ca, checks, free) not in ("dead", "empty")
+	return False
+
+
+def go_to_first_channel(session, why):
+	"""Play the first channel of the first country list, with the channel list on that country (it
+	becomes the start-up channel). Before there are lists: the first unencrypted TV channel."""
+	sref, cc = first_channel()
+	if not sref:
+		return False
+	_log("start channel %s: %s" % (sref, why))
+	if cc:
+		zap_to(session, sref, cc)
+	else:
+		show_in_list(session, None, "lists", show=False)  # off OpenPLi's "Last Scanned" list
+		_play(session.nav, eServiceReference(sref))
+	return True
+
+
+def ensure_good_channel(session, why=u"the channel that was on doesn't play here"):
+	"""On a channel that doesn't work here, or on OpenPLi's "Last Scanned" list: go to the first channel
+	of the first list instead (and no "No data on transponder" message at the next start)."""
+	try:
+		if Screens.Standby.inStandby or config.servicelist.lastmode.value == "radio" or not has_channels():
+			return False
+	except Exception:
+		pass
+	sref = playing_sref(session)
+	try:
+		root = config.tv.lastroot.value or ""
+	except Exception:
+		root = ""
+	if sref and channel_works(sref) and LAST_SCANNED not in root:
+		return False
+	return go_to_first_channel(session, why)
+
+
+def _boot_start_channel(session):
+	if not (_check_running[0] or _searching[0]):
+		ensure_good_channel(session, u"the box started on a channel that doesn't play here")
 
 
 def playing_sref(session):
@@ -3316,6 +3395,13 @@ def _box_name():
 			return name.strip()
 	except Exception:
 		pass
+	try:  # OpenPLi 8 has no BoxInfo: its About screen uses this ("H11.S (1-2)")
+		from Components.About import getHardwareTypeString
+		name = getHardwareTypeString()
+		if name and name.strip():
+			return name.strip()
+	except Exception:
+		pass
 	return _read_first(("/proc/stb/info/model", "/proc/stb/info/boxtype")) or "Receiver"
 
 
@@ -3326,7 +3412,15 @@ def _image_name():
 		version = BoxInfo.getItem("imageversion") or ""
 		return ("%s %s" % (distro, version)).strip()
 	except Exception:
-		return "OpenPLi"
+		pass
+	try:  # OpenPLi 8: what its About screen shows ("Openpli 8.3-release")
+		from Components.About import getImageTypeString
+		name = getImageTypeString()
+		if name and "unavailable" not in name.lower():
+			return name.strip().replace("Openpli", "OpenPLi")
+	except Exception:
+		pass
+	return "OpenPLi"
 
 
 def _tuner_name():
@@ -5780,6 +5874,7 @@ def sessionstart(reason, session=None, **kwargs):
 		_live = LiveCheck(session)
 		later(5, _boot_dns)
 		later(8, _boot_channels)
+		later(6, _boot_start_channel, session)  # not stuck on a channel that doesn't play here
 		later(20, show_background, session)  # nothing playing (no channels yet): not the "Starting up" picture
 		later(BOOT_DELAY, _boot_check)
 		later(60, auto_match_tv, session)

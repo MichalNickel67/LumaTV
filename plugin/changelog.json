@@ -1,5 +1,17 @@
 [
  {
+  "version": "1.4.10",
+  "date": "2026-12-06",
+  "title": "The same on every box",
+  "changes": [
+   "The channel list has proper 58-pixel rows on OpenPLi 8 too. OpenPLi 8.3 doesn't read the row height Luma TV's skin gave it (itemHeight), so it used 28-pixel rows and the names ran into each other; the skin now also gives it the form OpenPLi 8 reads (serviceItemHeight).",
+   "OpenPLi's \"Last Scanned\" list, which it makes after every channel search, is taken out: after a search the channel list is on one of Luma TV's countries, with its flag, and Countries, Categories and P+ / P- work straight away.",
+   "The box no longer starts, or goes back after the channel check, on a channel that doesn't play here (the check found it dead or with no picture, or it's hidden), so no more \"No data on transponder\" when it starts: it goes to the first channel of the first list instead.",
+   "Luma TV redraws the channel list in place on OpenPLi 8 as well (it used to jump back to the saved list there).",
+   "The LOCKED badge in the info bar is rounded on OpenPLi 8 too, and About this box shows the box and OpenPLi version the way OpenPLi 8's own About screen does."
+  ]
+ },
+ {
   "version": "1.4.9",
   "date": "2026-12-06",
   "title": "Search for channels",

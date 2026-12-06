@@ -73,6 +73,11 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   aerial or cable tuner gets OpenPLi's Automatic scan.
 - **No channel playing** (a box without channels): the menus sit on Luma TV's plain background (`background.mvi`, made
   by `tools/make_background.py`) instead of the start-up picture that says "Starting up".
+- **OpenPLi's "Last Scanned" list** (it makes one after every scan, `lib/dvb/scan.cpp`) is taken out of the list of
+  lists whenever Luma TV writes its lists; after a search the channel list is on one of Luma TV's countries.
+- **Channels that don't play here**: if the box starts on one (the check found it dead or with no picture, or it's
+  hidden), or would go back to one after the channel check, it goes to the first channel of the first list instead
+  (`ensure_good_channel()`), so there's no "No data on transponder" at start-up.
 - **Check which channels work** (Luma TV settings > Channels, and offered once after installing): the box tunes every
   channel once with the screen dark and the sound off, and records whether it plays free, is locked (paid), shows
   nothing (no picture: data channels such as DATA) or doesn't work ("service not found"), plus the language of its sound.
@@ -158,6 +163,22 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
    `base` is `skin` (`/usr/share/enigma2/LumaTV`) or `plugin` (the plugin's own folder).
    The box downloads and checks every file before it writes anything, and only writes inside those two folders.
 5. Commit and push. Boxes ask about the update the next time they start.
+
+## OpenPLi 8 and 9
+Luma TV looks and works the same on both (the H11S runs 8.3 with Python 2.7, the H9S 9.2 with Python 3.9). Where
+they differ, Luma TV handles it:
+- **Channel list row height**: 9.x reads `itemHeight` on the channel list, 8.x only `serviceItemHeight` (without it
+  OpenPLi 8 uses 28-pixel rows): `skin.xml` gives both. 8.x also ignores `sidesMargin`, `itemHeightTwoLine` and
+  `serviceRemainingInfoFont` (small differences only).
+- **Rounded corners**: 8.x has no `cornerRadius`, so the LOCKED badge is a picture (`skin/menu/badge_locked.png`,
+  drawn by `tools/make_switches.py`).
+- **Redrawing the channel list**: 8.x has no `redrawServiceList`; Luma TV does what it does (`setMode` and `resetRoot`).
+- **Satellite finder** (`Screens.AutoDiseqc`): 8.x takes (tuner, inputs, voltage/tone, DiSEqC-on-change), 9.x (tuner,
+  inputs, order); Luma TV looks at which one the box has.
+- **About this box**: 8.x has no `BoxInfo`; Luma TV uses what OpenPLi 8's own About screen uses.
+- **Python 2 and 3**: no f-strings, `nonlocal` or keyword-only arguments; text is decoded explicitly.
+- Everything else Luma TV uses (skin attributes, renderers, converters, list templates, key maps, settings) was checked
+  against both versions' source.
 
 ## Layout
 - `skin/skin.xml`: the Luma TV changes. It loads `skin_base.xml` (the full skin, inside the package) first, so anything defined here wins.
