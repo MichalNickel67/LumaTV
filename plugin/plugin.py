@@ -140,6 +140,8 @@ config.plugins.lumatv.recheck_offered = ConfigYesNo(default=False)
 config.plugins.lumatv.match_tv = ConfigYesNo(default=True)
 config.plugins.lumatv.tv_seen = ConfigText(default="", fixed_size=False)  # the TV's modes when we last matched (or were told not to)
 config.plugins.lumatv.guide_button = ConfigYesNo(default=True)
+config.plugins.lumatv.subscription = ConfigYesNo(default=False)  # encrypted channels that play (your own card or module) count as watchable
+config.plugins.lumatv.skin_offered = ConfigYesNo(default=False)  # asked once whether to switch to the Luma TV look
 
 
 # ---------------------------------------------------------------- small helpers
@@ -1370,7 +1372,7 @@ def _after_close(result=None):
 
 
 def open_root(session, title, build, select, hint=HINT, menu=None):
-	open_with_callback(session, _after_close, LumaList, title, build, select, hint, menu)
+	return open_with_callback(session, _after_close, LumaList, title, build, select, hint, menu)
 
 
 def _play(nav, ref):
@@ -1383,6 +1385,7 @@ def _play(nav, ref):
 
 
 _sizes_seen = [False]  # set once this box has reported a picture size, so "no picture" can be trusted
+SUBSCRIPTION_WAIT = 5.0  # seconds an encrypted channel gets to show a picture when there is a subscription (the check waits 6 s at most)
 _check_running = [False]
 
 
@@ -1419,6 +1422,14 @@ def probe_service(session, zapped, pmt_cached=False, picture_wait=5.0):
 			langs.append(code)
 	langs = langs[:3]
 	if info.getInfo(iServiceInformation.sIsCrypted) == 1:
+		if not config.plugins.lumatv.subscription.value:
+			return "locked", langs
+		# a subscription card or module may unlock it: only a picture proves it plays
+		if info.getInfo(iServiceInformation.sVideoWidth) > 0:
+			_sizes_seen[0] = True
+			return "free", langs
+		if now < zapped + SUBSCRIPTION_WAIT:
+			return None, None
 		return "locked", langs
 	if info.getInfo(iServiceInformation.sVideoPID) <= 0:
 		return "empty", langs  # no picture at all: a data or radio service
@@ -1458,6 +1469,7 @@ _lists_pending = [False]
 
 def lists_changed_soon():
 	"""Rebuild the lists a few seconds later (once, however many channels changed)."""
+	_catalog_cache[1] = None
 	if _lists_pending[0]:
 		return
 	_lists_pending[0] = True
@@ -1976,7 +1988,87 @@ def open_categories(parent, session, csel, country):
 	def select(screen, cat):
 		screen.finish(lambda: show_in_list(session, csel, (cc, cat)))
 
-	parent.open_child(country["name"], build, select)
+	if parent:
+		parent.open_child(country["name"], build, select)
+	else:
+		open_root(session, country["name"], build, select)
+
+
+_catalog_cache = [0.0, None]
+
+
+def recent_catalog(seconds=60):
+	"""build_catalog(), reused for a minute: P+ / P- in the channel list ask for it on every press."""
+	if _catalog_cache[1] is None or time.time() - _catalog_cache[0] > seconds:
+		_catalog_cache[1] = build_catalog()
+		_catalog_cache[0] = time.time()
+	return _catalog_cache[1]
+
+
+def list_country(csel, catalog):
+	"""(country id, category id or None) of the Luma list the channel list is showing, or (None, None)."""
+	files = {}
+	for country in catalog.get("countries", []):
+		files['"%s"' % country_file(country["id"])] = (country["id"], None)
+		for cat in country.get("categories", []):
+			files['"%s"' % category_file(country["id"], cat["id"])] = (country["id"], cat["id"])
+	refs = list(getattr(csel, "servicePath", None) or [])
+	try:
+		root = csel.getRoot()
+		if root:
+			refs.append(root)
+	except Exception:
+		pass
+	for ref in reversed(refs):
+		try:
+			text = ref.toString()
+		except Exception:
+			continue
+		for name, found in files.items():
+			if name in text:
+				return found
+	return None, None
+
+
+def country_of(catalog, sref):
+	"""The country whose list holds this channel, or None."""
+	for country in catalog.get("countries", []):
+		cats = country_categories(country)
+		if sref and cats and any(s == sref for n, s in cats[0]["channels"]):
+			return country
+	return None
+
+
+def _csel_categories(csel):
+	"""GREEN in the channel list: the categories of the country being shown (or being watched)."""
+	session = csel.session
+	catalog = recent_catalog()
+	cc, cat = list_country(csel, catalog)
+	country = next((c for c in catalog.get("countries", []) if c["id"] == cc), None) or country_of(catalog, playing_sref(session))
+	if not country:
+		open_countries(session, csel=csel)
+		return
+	if country.get("flat") or len(country_categories(country)) < 2:
+		_show(session, u"%s has %d channels, so they're all in one list." % (_u(country["name"]), country_size(country)), 5)
+		return
+	open_categories(None, session, csel, country)
+
+
+def _csel_step(csel, direction):
+	"""P+ / P- in the channel list: the next or previous country. Returning 0 keeps the normal button."""
+	if not config.plugins.lumatv.channel_buttons.value or getattr(csel, "movemode", False) or getattr(csel, "bouquet_mark_edit", 0):
+		return 0
+	try:
+		catalog = recent_catalog()
+		cc, cat = list_country(csel, catalog)
+		ids = [c["id"] for c in catalog.get("countries", [])]
+		if cc not in ids:
+			return 0  # not one of Luma TV's country lists: P+ / P- do what they always do
+		show_in_list(csel.session, csel, (ids[(ids.index(cc) + direction) % len(ids)], "all"), show=False)
+	except Exception as e:
+		_log("channel list P+/P-:", e)
+		return 0
+	return None
 
 
 def open_all_flags(session, csel=None, parent=None, catalog=None):
@@ -2088,7 +2180,7 @@ def open_home(session, all_settings):
 		elif key == "power":
 			open_power(session, screen)
 
-	open_root(session, "Home", build, select, "OK  select        EXIT  back        MENU  all settings", all_settings)
+	return open_root(session, "Home", build, select, "OK  select        EXIT  back        MENU  all settings", all_settings)
 
 
 # ---------------------------------------------------------------- TV guide
@@ -2549,7 +2641,7 @@ def open_network(session, parent):
 			rows.append(("Connection", u"cable" if ip else u"not connected - check the cable", "globe", "all"))
 		rows.append(("IP address", u"%s  ·  %s" % (ip or u"none", u"set by your router (automatic)" if dhcp else u"fixed (static)"), "info", "ip"))
 		rows.append(("Test the connection", u"", "refresh", "test"))
-		rows.append(("All network settings", u"", "gear", "all"))
+		rows.append(("More network settings (OpenPLi)", u"", "gear", "all"))
 		return rows
 
 	def select(screen, key):
@@ -2583,8 +2675,7 @@ def open_network(session, parent):
 			from Screens.NetworkSetup import AdapterSetup
 			open_with_callback(session, refresh, AdapterSetup, iface)
 		elif key == "test":
-			from Screens.NetworkSetup import NetworkAdapterTest
-			open_with_callback(session, refresh, NetworkAdapterTest, iface)
+			open_with_callback(session, refresh, ConnectionTest)
 		elif key == "all":
 			from Screens.NetworkSetup import AdapterSetupConfiguration
 			open_with_callback(session, refresh, AdapterSetupConfiguration, iface)
@@ -2844,6 +2935,7 @@ def open_channel_settings(session, parent):
 		return [
 			("Check which channels work", _checked_summary(), "refresh", "check"),
 			("Hide paid channels", _on_off(lc.hide_locked.value), "lock", "hide"),
+			("Paid channels and subscriptions", _on_off(lc.subscription.value), "lock", "subscriptions"),
 			("Countries and categories", "", "globe", "countries"),
 			("Download channel logos", logos_summary(), "tv", "logos"),
 			("Copy logos from another box", "", "tv", "picons"),
@@ -2856,6 +2948,8 @@ def open_channel_settings(session, parent):
 	def select(screen, key):
 		if key == "hidden":
 			open_hidden(session, screen)
+		elif key == "subscriptions":
+			open_subscriptions(session, screen)
 		elif key == "check":
 			start_check(session)
 		elif key == "hide":
@@ -2965,6 +3059,7 @@ def open_update_settings(session, parent, updater):
 		return [
 			("Check for updates now", "", "update", "github"),
 			("Update from USB stick", "", "usb", "usb"),
+			("Update OpenPLi (the box's system)", _openpli_version(), "gear", "openpli"),
 			("Ask about updates at start-up", _on_off(lc.check_on_start.value), "bell", "ask"),
 			("What's new", "", "news", "whatsnew"),
 		]
@@ -2976,6 +3071,8 @@ def open_update_settings(session, parent, updater):
 			updater.check(silent=False)
 		elif key == "usb":
 			updater.usb()
+		elif key == "openpli":
+			open_screen(session, ConnectionTest, True)
 		elif key == "ask":
 			lc.check_on_start.value = not lc.check_on_start.value
 			_save(lc.check_on_start)
@@ -3041,6 +3138,370 @@ def _snoozed_until():
 		return int(config.plugins.lumatv.snooze.value or 0)
 	except ValueError:
 		return 0
+
+
+# ---------------------------------------------------------------- network: plain names, connection test
+
+NETWORK_LABELS = (
+	("Use interface", "Use this connection"),
+	("Use DHCP", "Get the IP address automatically"),
+	("IP address", "IP address"),
+	("Netmask", "Subnet mask"),
+	("Use a gateway", "Use a router (gateway)"),
+	("Gateway", "Router address"),
+	("Hidden network", "Hidden Wi-Fi network"),
+	("Network name (SSID)", "Wi-Fi network name"),
+	("Encryption", "Wi-Fi security"),
+	("Encryption key", "Wi-Fi password"),
+	("Encryption key type", "Password type"),
+	("Primary DNS", "DNS server"),
+	("Secondary DNS", "Second DNS server"),
+)
+NETWORK_TEXTS = (
+	("introduction", "Right now"),
+	("Adaptertext", "Connection"),
+	("IPtext", "IP address"),
+	("Netmasktext", "Subnet mask"),
+	("DNS1text", "DNS"),
+	("DNS2text", "Second DNS"),
+	("introduction2", "Pick a row and change it (OK opens the keyboard for the name and password). GREEN saves and the box reconnects."),
+)
+
+
+def _patch_network_setup():
+	"""OpenPLi's Wi-Fi and IP settings with plain names: Wi-Fi password instead of Encryption key."""
+	from Screens.NetworkSetup import AdapterSetup
+	if getattr(AdapterSetup, "_luma_patched", False):
+		return
+	original_init = AdapterSetup.__init__
+	original_setup = AdapterSetup.createSetup
+	original_layout = AdapterSetup.layoutFinished
+	try:
+		translate = _  # noqa: F821 - enigma2 installs gettext's _ for everyone
+	except NameError:
+		translate = lambda text: text
+	names = dict((translate(old), new) for old, new in NETWORK_LABELS)  # OpenPLi's own labels are translated
+
+	def plain(entry):
+		if entry and entry[0] in names:
+			return (names[entry[0]],) + tuple(entry[1:])
+		return entry
+
+	def createSetup(self, *args, **kwargs):
+		original_setup(self, *args, **kwargs)
+		try:
+			self.list = [plain(entry) for entry in self.list]
+			for attr in ("wlanSSID", "encryptionKey"):  # OpenPLi compares the current row with these
+				if getattr(self, attr, None):
+					setattr(self, attr, plain(getattr(self, attr)))
+			self["config"].list = self.list
+		except Exception as e:
+			_log("network names:", e)
+
+	def texts(self):
+		for key, text in NETWORK_TEXTS:
+			if key in self:
+				self[key].setText(text)
+		if "Gatewaytext" in self and self["Gatewaytext"].getText():
+			self["Gatewaytext"].setText("Router")
+
+	def init(self, *args, **kwargs):
+		original_init(self, *args, **kwargs)
+		try:
+			self.setTitle("Wi-Fi and IP settings")
+			texts(self)
+		except Exception as e:
+			_log("network texts:", e)
+
+	def layoutFinished(self, *args, **kwargs):
+		original_layout(self, *args, **kwargs)
+		try:
+			texts(self)
+		except Exception as e:
+			_log("network texts:", e)
+
+	AdapterSetup.__init__ = init
+	AdapterSetup.createSetup = createSetup
+	AdapterSetup.layoutFinished = layoutFinished
+	AdapterSetup._luma_patched = True
+
+
+OPENPLI_ONLINE = "http://downloads.openpli.org/online.php"  # what OpenPLi's own update checks first (and gives it 5 seconds)
+
+
+def _seconds(started):
+	return "%.1f s" % (time.time() - started)
+
+
+def connection_tests(results, done):
+	"""Runs in a worker thread: name lookups, GitHub, OpenPLi's update server. Writes into results."""
+	started = time.time()
+	try:
+		socket.getaddrinfo("downloads.openpli.org", 80)
+		socket.getaddrinfo("raw.githubusercontent.com", 443)
+		results["dns"] = (u"working  (%s)" % _seconds(started), "ok")
+	except Exception as e:
+		results["dns"] = (u"not working - the box can't look up names (%s)" % e, "bad")
+	started = time.time()
+	try:
+		get_manifest()
+		took = time.time() - started
+		results["github"] = (u"OK  (%.1f s)" % took, "ok" if took < 5 else "slow")
+	except Exception as e:
+		results["github"] = (u"can't reach GitHub (%s)" % e, "bad")
+	started = time.time()
+	try:
+		urlopen(Request(OPENPLI_ONLINE, headers={"User-Agent": "LumaTV"}), timeout=20).read()
+		took = time.time() - started
+		if took < 4:
+			results["openpli"] = (u"OK  (%.1f s)" % took, "ok")
+		else:
+			results["openpli"] = (u"answers slowly (%.1f s) - OpenPLi's update gives up after 5 s" % took, "slow")
+	except Exception as e:
+		results["openpli"] = (u"no answer after %s (%s)" % (_seconds(started), e), "bad")
+	done[0] = True
+
+
+class ConnectionTest(LumaList):
+	"""Tests the box's connection one step at a time, in the Luma TV look. With openpli=True it
+	finishes by offering OpenPLi's own software update when OpenPLi's server answers."""
+
+	def __init__(self, session, openpli=False):
+		self.openpli = openpli
+		self.results = {}
+		self.done = [False]
+		self.running = False
+		title = "Update OpenPLi" if openpli else "Test the connection"
+		LumaList.__init__(self, session, title, self.rows, self.chosen, "Testing...", None, "info")
+		later(0.3, self.start)
+
+	def rows(self):
+		out = []
+		for key, label in (("connection", "Connection"), ("address", "IP address"), ("dns", "Name lookups (DNS)"),
+				("github", "Luma TV updates (GitHub)"), ("openpli", "OpenPLi updates")):
+			value, state = self.results.get(key, (u"checking..." if self.running else u"", "wait"))
+			out.append((label, value, "test_" + state, key))
+		if self.openpli:
+			out.append(("OpenPLi on this box", _openpli_version(), "info", None))
+		return out
+
+	def start(self):
+		if self.running:
+			return
+		self.running = True
+		self.results.clear()
+		self.done[0] = False
+		iface, wifi, ip, dhcp = _network()
+		if not iface:
+			self.results["connection"] = (u"no network adapter found", "bad")
+		elif wifi:
+			quality = _wifi_quality(iface)
+			name = _wifi_name(iface) or u"Wi-Fi"
+			if not ip:
+				self.results["connection"] = (u"Wi-Fi not connected (%s)" % name, "bad")
+			elif quality is not None and quality < 40:
+				self.results["connection"] = (u"Wi-Fi  ·  %s  ·  weak signal %d%%" % (name, quality), "slow")
+			else:
+				self.results["connection"] = (u"Wi-Fi  ·  %s%s" % (name, u"  ·  signal %d%%" % quality if quality is not None else u""), "ok")
+		else:
+			self.results["connection"] = (u"cable" if ip else u"cable not connected", "ok" if ip else "bad")
+		self.results["address"] = ((u"%s  ·  %s" % (ip, u"automatic" if dhcp else u"fixed")) if ip else u"none", "ok" if ip else "bad")
+		self["hint"].text = "Testing... EXIT  back"
+		self.refresh()
+		if ip:
+			threads.deferToThread(connection_tests, self.results, self.done)
+		else:
+			for key in ("dns", "github", "openpli"):
+				self.results[key] = (u"skipped - not connected", "bad")
+			self.done[0] = True
+		self.tick()
+
+	def tick(self):
+		try:
+			self.refresh()
+		except Exception as e:
+			_log("connection test:", e)
+			return
+		if not self.done[0]:
+			later(0.4, self.tick)
+			return
+		self.running = False
+		self.refresh()
+		state = self.results.get("openpli", ("", "bad"))[1]
+		if self.openpli and state == "ok":
+			self["hint"].text = "OK  update OpenPLi now        EXIT  back"
+		elif self.openpli and state == "slow":
+			self["hint"].text = "OK  try OpenPLi's update anyway        EXIT  back"
+		else:
+			self["hint"].text = "OK  test again        EXIT  back"
+		_log("connection test:", ", ".join("%s %s" % (k, v[1]) for k, v in sorted(self.results.items())))
+
+	def chosen(self, screen, key):
+		if self.running:
+			return
+		state = self.results.get("openpli", ("", "bad"))[1]
+		if self.openpli and state in ("ok", "slow"):
+			try:
+				from Screens.SoftwareUpdate import UpdatePlugin
+			except ImportError:
+				_show(self.session, "OpenPLi's software update isn't on this box.", 8)
+				return
+			open_screen(self.session, UpdatePlugin)
+		else:
+			self.start()
+
+
+def _openpli_version():
+	"""OpenPLi's version and build date, like "9.2  ·  17 Nov 2026"."""
+	try:
+		import enigma
+		text = enigma.getEnigmaVersionString()
+	except Exception:
+		return u""
+	m = re.match(r"(\d{4})-(\d{2})-(\d{2})-.*?(\d+(?:\.\d+)*)$", text or "")
+	if m:
+		return u"%s  ·  built %s" % (m.group(4), _nice_date("%s-%s-%s" % (m.group(1), m.group(2), m.group(3))))
+	return _u(text)
+
+
+# ---------------------------------------------------------------- paid channels and subscriptions
+
+SUBSCRIPTION_HELP = (
+	u"Paid channels are unlocked by a subscription from the broadcaster, for example CANAL+ or Polsat Box. "
+	u"They give you a card (sometimes inside a CI module) that unlocks the channels you pay for.\n\n"
+	u"To use it in a box like this one, the box needs a card reader or a CI slot, and the broadcaster has to "
+	u"allow its card outside its own decoder - many only work in their own decoder or app.\n\n"
+	u"When a card or module unlocks channels: turn on \"I have a subscription\", then \"Check the paid channels "
+	u"again\". Every channel that plays joins your lists. When the subscription ends they leave again by themselves.\n\n"
+	u"Codes, files or \"lines\" sold online to type into a box are card sharing, which is illegal. Luma TV doesn't use them."
+)
+
+
+def card_readers():
+	"""Smartcard readers in this box (/dev/sci0, /dev/sci1, ...)."""
+	try:
+		return sorted(name for name in os.listdir("/dev") if re.match(r"^sci\d+$", name))
+	except OSError:
+		return []
+
+
+def ci_slots():
+	"""How many CI slots (for subscription modules) this box has."""
+	try:
+		from Components.SystemInfo import BoxInfo
+		return int(BoxInfo.getItem("CommonInterface") or 0)
+	except Exception:
+		pass
+	try:
+		from Components.SystemInfo import SystemInfo
+		return int(SystemInfo.get("CommonInterface") or 0)
+	except Exception:
+		return 0
+
+
+def ci_modules():
+	"""Text about what's in the CI slots."""
+	slots = ci_slots()
+	if not slots:
+		return u"none on this box"
+	parts = []
+	try:
+		from enigma import eDVBCI_UI
+		ui = eDVBCI_UI.getInstance()
+		for slot in range(slots):
+			state = ui.getState(slot)
+			if state == 2:
+				parts.append(_u(ui.getAppName(slot) or u"module ready"))
+			elif state == 1:
+				parts.append(u"module starting")
+			else:
+				parts.append(u"empty")
+	except Exception:
+		parts = [u"%d slot%s" % (slots, u"s" if slots != 1 else u"")]
+	return u"  ·  ".join(parts)
+
+
+def paid_to_recheck(everything=None):
+	"""The channels the last check found paid (locked), in check order."""
+	everything = check_candidates() if everything is None else everything
+	results = load_checks()
+	return [item for item in everything if results.get(item[0], {}).get("s") == "locked"]
+
+
+def open_subscriptions(session, parent):
+	lc = config.plugins.lumatv
+
+	def build():
+		paid = paid_to_recheck()
+		readers = card_readers()
+		return [
+			("I have a subscription", _on_off(lc.subscription.value), "lock", "toggle"),
+			("Check the paid channels again", u"%d channels  ·  about %s" % (len(paid), _minutes(len(paid))) if paid else u"no paid channels found yet", "refresh", "recheck"),
+			("Card reader", u"yes (%d)" % len(readers) if readers else u"none on this box", "info", None),
+			("CI slot", ci_modules(), "info", "ci" if ci_slots() else None),
+			("How subscriptions work", u"", "info", "help"),
+		]
+
+	def recheck(screen):
+		paid = paid_to_recheck()
+		if not paid:
+			_show(session, "No paid channels to check - run the channel check first.", 6)
+		elif not lc.subscription.value:
+			_show(session, "Turn on \"I have a subscription\" first.\n\nWithout it, encrypted channels always count as paid.", 8)
+		else:
+			run_check(session, paid, len(paid), None)
+
+	def select(screen, key):
+		if key == "toggle":
+			lc.subscription.value = not lc.subscription.value
+			_save(lc.subscription)
+			screen.refresh()
+			if lc.subscription.value and paid_to_recheck():
+				open_with_callback(session, lambda yes: yes and recheck(screen), MessageBox,
+					"Check your %d paid channels now? Any your subscription unlocks will join your lists. It takes about %s." % (len(paid_to_recheck()), _minutes(len(paid_to_recheck()))),
+					MessageBox.TYPE_YESNO)
+		elif key == "recheck":
+			recheck(screen)
+		elif key == "ci":
+			try:
+				from Screens.Ci import CiSelection
+				open_screen(session, CiSelection)
+			except ImportError:
+				_show(session, "OpenPLi's CI settings aren't on this box.", 8)
+		elif key == "help":
+			open_screen(session, MessageBox, _n(SUBSCRIPTION_HELP), MessageBox.TYPE_INFO)
+
+	parent.open_child("Paid channels and subscriptions", build, select, layout="info")
+
+
+# ---------------------------------------------------------------- after installing on another box: the Luma TV look
+
+def _offer_skin(session):
+	"""Once, when Luma TV is installed but another look is in use: offer to switch to the Luma TV look."""
+	lc = config.plugins.lumatv
+	try:
+		current = config.skin.primary_skin.value
+	except AttributeError:
+		return
+	if lc.skin_offered.value or current.startswith("LumaTV/") or not os.path.exists(os.path.join(SKIN_DIR, "skin.xml")):
+		return
+	if Screens.Standby.inStandby or not _watching_tv(session):
+		later(30, _offer_skin, session)
+		return
+	lc.skin_offered.value = True
+	_save(lc.skin_offered)
+
+	def answered(yes):
+		if yes:
+			config.skin.primary_skin.value = "LumaTV/skin.xml"
+			config.skin.primary_skin.save()
+			configfile.save()
+			from Screens.Standby import TryQuitMainloop
+			open_screen(session, TryQuitMainloop, 3)
+
+	open_with_callback(session, answered, MessageBox,
+		"Luma TV is installed.\n\nSwitch to the Luma TV look now? The TV picture restarts, which takes about 20 seconds.\n\n"
+		"You can switch later in Menu > Setup > System > GUI settings > Skin.", MessageBox.TYPE_YESNO)
 
 
 # ---------------------------------------------------------------- the update screen
@@ -3182,6 +3643,10 @@ class UpdateScreen(Screen):
 	def done(self):
 		self.over = True
 		_log("updated to", self.version)
+		try:
+			apply_bootlogo(config.plugins.lumatv.bootlogo.value)  # shows the new version from the next start
+		except Exception as e:
+			_log("start-up picture:", e)
 		self["stage"].text = _n(u"Luma TV %s is installed" % self.version)
 		self["percent"].text = "100%"
 		self["progress"].value = 100
@@ -3414,7 +3879,7 @@ def _csel_key(csel, key):
 		if key == "red":
 			open_countries(csel.session, csel=csel)
 		elif key == "green":
-			open_all_flags(csel.session, csel=csel)
+			_csel_categories(csel)
 		elif key == "yellow":
 			toggle_paid(csel.session)
 			csel["key_yellow"].setText(_paid_label())
@@ -3437,7 +3902,7 @@ def _patch_channel_selection():
 		try:
 			if config.plugins.lumatv.channel_buttons.value:
 				self["key_red"].setText("Countries")
-				self["key_green"].setText("All + flags")
+				self["key_green"].setText("Categories")
 				self["key_yellow"].setText(_paid_label())
 				self["key_blue"].setText("Favourites")
 			self["LumaColourActions"] = ActionMap(["ColorActions"], {
@@ -3445,6 +3910,10 @@ def _patch_channel_selection():
 				"green": lambda: _csel_key(self, "green"),
 				"yellow": lambda: _csel_key(self, "yellow"),
 				"blue": lambda: _csel_key(self, "blue"),
+			}, -3)
+			self["LumaCountryActions"] = ActionMap(["ChannelSelectBaseActions"], {
+				"nextBouquet": lambda: _csel_step(self, 1),
+				"prevBouquet": lambda: _csel_step(self, -1),
 			}, -3)
 		except Exception as e:
 			print("[LumaTV] channel list buttons not added:", e)
@@ -3462,10 +3931,11 @@ def _patch_main_menu():
 	def mainMenu(self):
 		if config.plugins.lumatv.home_menu.value:
 			try:
-				open_home(self.session, lambda: original(self))
-				return
+				if open_home(self.session, lambda: original(self)) is not None:
+					return
 			except Exception as e:
-				print("[LumaTV] home menu failed, using the normal menu:", e)
+				_log("home menu failed:", e)
+			_log("using OpenPLi's menu instead")
 		original(self)
 
 	InfoBarMenu.mainMenu = mainMenu
@@ -3496,7 +3966,7 @@ def _patch_guide_button():
 	InfoBarEPG._luma_patched = True
 
 
-for _patch in (_patch_channel_selection, _patch_main_menu, _patch_guide_button):
+for _patch in (_patch_channel_selection, _patch_main_menu, _patch_guide_button, _patch_network_setup):
 	try:
 		_patch()
 	except Exception as e:
@@ -3604,6 +4074,7 @@ def sessionstart(reason, session=None, **kwargs):
 		later(8, _boot_channels)
 		later(BOOT_DELAY, _boot_check)
 		later(60, auto_match_tv, session)
+		later(BOOT_DELAY + 20, _offer_skin, session)
 		later(120, _boot_logos)
 		later(RECHECK_HOURS * 3600, _timer_check)
 

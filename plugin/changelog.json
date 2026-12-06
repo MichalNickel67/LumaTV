@@ -1,5 +1,20 @@
 [
  {
+  "version": "1.4.2",
+  "date": "2026-12-06",
+  "title": "Easier channel list, network screens and OpenPLi updates",
+  "changes": [
+   "Channel list: P+ / P- jump to the next or previous country. GREEN now shows the categories of the country you're in (News, Films and so on).",
+   "Network screens in the Luma TV look, with plain names: Wi-Fi password instead of Encryption key, Router address instead of Gateway.",
+   "Messages and questions are in the Luma TV look too.",
+   "Test the connection: checks the Wi-Fi, the box's address, name lookups, GitHub and OpenPLi's update server, and says which one is the problem.",
+   "Update OpenPLi (Luma TV settings > Updates): checks OpenPLi's update server first, then starts OpenPLi's own update.",
+   "Paid channels and subscriptions (Luma TV settings > Channels): ready for a subscription card or module - channels it unlocks join your lists and leave again when it ends.",
+   "The start-up picture shows the Luma TV version in the bottom right corner.",
+   "Installing on another box: after a USB install the box offers to switch to the Luma TV look."
+  ]
+ },
+ {
   "version": "1.4.1",
   "date": "2026-12-06",
   "title": "TV guide fixed, update progress and a Network menu",

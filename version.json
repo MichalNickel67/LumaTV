@@ -1,15 +1,15 @@
 {
   "name": "Luma TV",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "date": "2026-12-06",
-  "notes": "Fixes the TV guide (in 1.4.0 it could stop the remote working). Updates now show their own screen with progress bars, and Network & Wi-Fi is in the Home menu.",
-  "package": "releases/lumatv_1.4.1_all.ipk",
+  "notes": "P+/P- change country in the channel list and GREEN shows its categories. Network screens and messages in the Luma TV look (Wi-Fi password instead of Encryption key). Test the connection, Update OpenPLi, subscriptions page, version on the start-up picture.",
+  "package": "releases/lumatv_1.4.2_all.ipk",
   "files": [
     {
       "src": "skin/skin.xml",
       "dest": "skin.xml",
       "base": "skin",
-      "sha256": "95300bf0db7828de32f067a40f4ef56b2931e09923d0f7052a854610ece56b22"
+      "sha256": "4271028d824b5b55663e4b2a3fd9fdc14c4b554f2fed61b4fd5ce36bc7fd86d9"
     },
     {
       "src": "skin/menu/check_fill.png",
@@ -34,6 +34,12 @@
       "dest": "menu/mute_panel.png",
       "base": "skin",
       "sha256": "b3e86301b1d87ce88edc78b25a92d49a594bc1eab12017aaee1147f6ec002541"
+    },
+    {
+      "src": "skin/menu/sel_config.png",
+      "dest": "menu/sel_config.png",
+      "base": "skin",
+      "sha256": "f92084d37c7b3d28db115d6d963b1de8a232477ec4ee400e0f6de6876f7facb5"
     },
     {
       "src": "skin/menu/sel_guide.png",
@@ -87,13 +93,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "bd560ea11d93c2f0ffe978a79f9bec668a4654ef6a79a0094b1a445ee1798d25"
+      "sha256": "793596705e0bc952cc3194b30fadcd833115bcbc3f2bf9944931c6b186215e9d"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "7ff1e6e0899fb289b240db1dff97b0c2e3fe707eec4232f78059be9a99f37b8e"
+      "sha256": "7d7df41a8e001acad16930009730cce9619fe474458fba1d89a064431344fb83"
     },
     {
       "src": "plugin/countries.json",
@@ -111,7 +117,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "1152739fff18819f8df89c3c3f03faa59d9b91d0a5fc8ec4ba837a0db3d0183a"
+      "sha256": "c9a14e696413e0b86c52c530c27fc6d45d91ab3a9420a9674a2ad13c9ec666b3"
     },
     {
       "src": "plugin/icons/all.png",
@@ -580,6 +586,30 @@
       "dest": "icons/star.png",
       "base": "plugin",
       "sha256": "bb9e6620f4924dd3773d68dd46e994b4b22134ab602af0e341fddd4c0e2b106f"
+    },
+    {
+      "src": "plugin/icons/test_bad.png",
+      "dest": "icons/test_bad.png",
+      "base": "plugin",
+      "sha256": "a7f241c6448b990674edbc87ec3cda6c613eeef796a68c8e74ab13152304b9ff"
+    },
+    {
+      "src": "plugin/icons/test_ok.png",
+      "dest": "icons/test_ok.png",
+      "base": "plugin",
+      "sha256": "258b874d7afd426439518a14d9e8b50a200a0c8e00eaf98dc7f9a352f37bc225"
+    },
+    {
+      "src": "plugin/icons/test_slow.png",
+      "dest": "icons/test_slow.png",
+      "base": "plugin",
+      "sha256": "7aec5af13a67b47f8dee78b1b76b92c30011085a93d13f7f71ce7345e4f20884"
+    },
+    {
+      "src": "plugin/icons/test_wait.png",
+      "dest": "icons/test_wait.png",
+      "base": "plugin",
+      "sha256": "975b5995feb3764d5a8e367effd2fa4aed9907870a52ee02c65155a9ff540b59"
     },
     {
       "src": "plugin/icons/timer.png",

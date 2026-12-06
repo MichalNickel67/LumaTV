@@ -172,11 +172,38 @@ def g_wifi(d, c=FG):
     d.ellipse(sc(cx - 3, cy - 3, cx + 3, cy + 3), fill=c)
 
 
+def _badge(d, fill):
+    d.ellipse(sc(X0 + 8, 8, X0 + 40, 40), fill=fill)
+
+
+def g_test_ok(d, c=FG):
+    _badge(d, (34, 197, 94, 255))
+    d.line(sc(X0 + 16, 24, X0 + 22, 31, X0 + 33, 17), fill=(255, 255, 255, 255), width=4 * S, joint="curve")
+
+
+def g_test_bad(d, c=FG):
+    _badge(d, (239, 68, 68, 255))
+    d.line(sc(X0 + 17, 17, X0 + 31, 31), fill=(255, 255, 255, 255), width=4 * S)
+    d.line(sc(X0 + 31, 17, X0 + 17, 31), fill=(255, 255, 255, 255), width=4 * S)
+
+
+def g_test_slow(d, c=FG):
+    _badge(d, (245, 158, 11, 255))
+    d.line(sc(X0 + 24, 15, X0 + 24, 27), fill=(255, 255, 255, 255), width=4 * S)
+    d.ellipse(sc(X0 + 22, 31, X0 + 26, 35), fill=(255, 255, 255, 255))
+
+
+def g_test_wait(d, c=FG):
+    for x in (14, 24, 34):
+        d.ellipse(sc(X0 + x - 3, 21, X0 + x + 3, 27), fill=(163, 174, 194, 255))
+
+
 GLYPHS = {"luma": g_luma, "tv": g_tv, "guide": g_guide, "rec": g_rec, "timer": g_timer, "gear": g_gear, "power": g_power,
           "globe": g_globe, "all": g_all, "star": g_star, "lock": g_lock, "update": g_update, "usb": g_usb,
           "bell": g_bell, "info": g_info, "home": g_home, "buttons": g_buttons, "refresh": g_refresh,
           "news": g_news, "sport": g_sport, "kids": g_kids, "music": g_music, "docs": g_docs, "shop": g_shop,
-          "film": g_film, "more": g_more, "wifi": g_wifi}
+          "film": g_film, "more": g_more, "wifi": g_wifi,
+          "test_ok": g_test_ok, "test_bad": g_test_bad, "test_slow": g_test_slow, "test_wait": g_test_wait}
 for name, fn in GLYPHS.items():
     im, d = canvas()
     fn(d)

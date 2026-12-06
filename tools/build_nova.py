@@ -762,7 +762,7 @@ def make_sky_graphics():
     bar.putalpha(rounded)
     save(bar, "menu/check_fill.png")
     # Luma TV 1.4: selection bars for the TV guide and the full-width info lists
-    for (w, h), name in (((1060, 96), "menu/sel_guide.png"), ((1720, 80), "menu/sel_item_full.png")):
+    for (w, h), name in (((1060, 96), "menu/sel_guide.png"), ((1720, 80), "menu/sel_item_full.png"), ((1060, 64), "menu/sel_config.png")):
         m = mask_from((w, h), lambda d, s, w=w, h=h: d.rounded_rectangle([0, 4 * s, w * s - 1, (h - 4) * s - 1], radius=16 * s, fill=255))
         pill = hgrad((w, h), ACC_D, ACC).convert("RGBA")
         pill.putalpha(m)

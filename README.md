@@ -3,17 +3,18 @@
 A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), with a built-in updater.
 
 ## Install
-- **From GitHub (box on the network):** in OpenWebif, or with `opkg install`, install
-  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.1_all.ipk`
-- **From a USB stick:** copy the `.ipk` file from `releases/` onto the stick as it is (don't unzip it), plug it in, then
-  **Menu > Setup > Luma TV > Update from USB stick** (or `opkg install /media/usb/<file>.ipk` the first time).
-- Switch it on: **Menu > Setup > System > GUI Settings > GUI Skin > LumaTV**.
+- **On any OpenPLi 8 or 9 box, from a USB stick:** download `LumaTV-<version>-USB.zip` from
+  [Releases](https://github.com/MichalNickel67/LumaTV/releases/latest) and follow [INSTALL.md](INSTALL.md)
+  (copy the `.ipk` onto a stick, plug it in, Install extensions, restart, say Yes to the Luma TV look).
+- **Over the network:** `opkg install https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.2_all.ipk`
+- After installing, the box offers to switch to the Luma TV look (or: **Menu > Setup > System > GUI settings > Skin > LumaTV**).
 
 ## Menus
 - **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Hide this channel, Luma TV settings, Network & Wi-Fi,
   Fit to screen, All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
 - **GUIDE** opens the Luma TV guide (it can be switched back to OpenPLi's in Luma TV settings > Screen and look).
-- **Channel list colour buttons**: Red Countries, Green All + flags, Yellow show/hide paid channels, Blue Favourites.
+- **Channel list**: Red Countries, Green the categories of the country you're in, Yellow show/hide paid channels,
+  Blue Favourites. **P+ / P-** jump to the next or previous country.
 - **Luma TV settings**: Channels, Screen and look, Network & Wi-Fi, Updates, What's new and About this box.
 
 ## Network & Wi-Fi
@@ -21,7 +22,9 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - **Wi-Fi network**: pick another network from a scan, then type its password with the remote.
 - **IP address**: OpenPLi's adapter settings. For a fixed (static) IP, set Use DHCP to No and fill in the address,
   netmask, gateway and DNS.
-- **Test the connection** and **All network settings** open OpenPLi's own network test and network menu.
+- **Wi-Fi and IP settings** use plain names (Wi-Fi password, Subnet mask, Router address) in the Luma TV look.
+- **Test the connection** checks the Wi-Fi, the address, name lookups, GitHub and OpenPLi's update server, and marks
+  each one OK, slow or failing. **More network settings (OpenPLi)** opens OpenPLi's own network menu.
 
 ## TV guide
 - One row per channel: logo, what's on now with a progress bar and the time left, and what's next. The details of the
@@ -66,7 +69,8 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   TV's own setting: Picture size / Aspect ratio > Just Scan, Screen Fit, Full Pixel, 1:1 or Original.
 
 ## Start-up picture
-- Luma TV replaces OpenPLi's start-up picture (`/usr/share/bootlogo.mvi`) with its own. The original is kept as
+- Luma TV replaces OpenPLi's start-up picture (`/usr/share/bootlogo.mvi`) with its own, with the version in the bottom
+  right corner (`tools/make_bootlogo.py`, run by the build). The original is kept as
   `bootlogo.mvi.openpli` and put back if **Luma TV settings > Screen and look > Luma TV start-up picture** is switched off.
 
 ## Updates
@@ -79,11 +83,20 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   before anything is written), then **Restart now / Later**. It stays on screen until the update is done. USB updates use
   the same screen.
 - **What's new** (Luma TV settings, and About this box) lists every version with what changed, from `plugin/changelog.json`.
+- **Update OpenPLi (the box's system)** in Luma TV settings > Updates first tests OpenPLi's update server (OpenPLi's
+  own update gives up if `downloads.openpli.org` doesn't answer within 5 seconds), then starts OpenPLi's update.
 - **Menu > Setup > Luma TV**: check GitHub now, update from a USB stick, or turn the start-up check off.
+
+## Paid channels and subscriptions
+- Luma TV settings > Channels > **Paid channels and subscriptions** shows whether the box has a card reader or a CI slot.
+- With a subscription card or module from the broadcaster, turn on **I have a subscription** and run **Check the paid
+  channels again**: encrypted channels that actually show a picture join the lists, and leave again when the
+  subscription ends. Card sharing isn't supported.
 
 ## Releasing an update
 1. Add the version to `plugin/changelog.json` (newest first, plain English).
-2. Build the package: `tools/build_lumatv.py <version>` and put it in `releases/`.
+2. Build the package: `tools/build_lumatv.py <version>` (it also puts the version on the start-up picture) and put it
+   in `releases/`. Attach `LumaTV-<version>-USB.zip` (the `.ipk` plus INSTALL.md) to a GitHub release.
 3. Copy changed skin files into `skin/` and plugin files into `plugin/`.
 4. Run `tools/make_manifest.py <version> "<notes shown on the TV>"`. It lists every file under `skin/` and `plugin/`
    with its SHA-256 in `version.json`:
