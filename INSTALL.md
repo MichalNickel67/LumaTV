@@ -7,20 +7,23 @@ channel logos and updates from GitHub.
 ## What you need
 - The box, connected to the TV and the satellite dish.
 - A USB stick formatted as **FAT32** (most sticks are).
-- The USB install file:
-  https://github.com/MichalNickel67/LumaTV/raw/main/releases/LumaTV-USB-install.zip
+- The Luma TV package, one file ending in `.ipk`:
+  https://github.com/MichalNickel67/LumaTV/raw/main/releases/lumatv_1.4.3_all.ipk
+  (or the zip with these instructions: https://github.com/MichalNickel67/LumaTV/raw/main/releases/LumaTV-USB-install.zip)
   It can be a version or two behind. That's fine: once the box is online it offers the newest version and goes
   straight to it.
 
 ## Steps
-1. **Copy the package onto the stick.** Unzip `LumaTV-USB-install.zip` on your computer. Copy the file
-   `lumatv_<version>_all.ipk` onto the USB stick, in the top level (not inside a folder). Don't unzip or rename the
-   `.ipk` file itself.
+1. **Put the package on the stick, at the top level.** Save or copy the `.ipk` file straight onto the USB stick: not
+   inside a folder, and not inside the zip. (If you downloaded the zip, unzip it on your computer and copy just the
+   `.ipk` file. Windows' *Extract All* puts it in a folder: copy the file, not the folder.) Don't rename it.
 2. **Plug the stick into the box** while it is showing TV. OpenPLi shows *"... connected successfully. The following
    files were found"*: choose **Install extensions**.
    If nothing appears: **Menu > Plugins > Media scanner**, choose the USB stick, then **Install extensions**.
 3. **Install it.** In the list, select the Luma TV package, press **OK** to tick it, then **GREEN (Install)**.
    Wait until it says *Done*, then press **EXIT**.
+   If the box says *"No displayable files on this medium found!"*, it can't see the `.ipk`: it's in a folder or still
+   in the zip. Move the `.ipk` file to the top level of the stick (or rename its folder to `ipk`) and try again.
 4. **Restart the TV interface:** **Menu > Standby / restart > Restart GUI** (on some boxes it's called *Restart enigma*).
 5. **Switch to the Luma TV look.** About half a minute after the restart the box asks *"Switch to the Luma TV look
    now?"*: choose **Yes**. The picture restarts once more.
