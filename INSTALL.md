@@ -44,6 +44,9 @@ found!"*, however the stick is set up.
    (You can also do it yourself: **Menu > Setup > System > GUI settings > Skin > LumaTV**.)
 6. **Done.** Press **MENU** for the Luma TV Home menu. The box offers to **check which channels work**: say yes. It
    tunes each channel once (about a second each), hides the ones that don't play, and sorts the rest into countries.
+   **A new or reset box with no channels** offers to **search for channels** instead: say yes. It finds which satellite
+   the dish points at, searches it (a few minutes), then offers the check. Any time later: **Luma TV settings > Channels >
+   Search for channels**. (Luma TV can update itself to the version with this once the box is online.)
 
 The start-up picture shows the Luma TV version in the bottom right corner.
 

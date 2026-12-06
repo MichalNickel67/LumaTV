@@ -61,6 +61,18 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   **INFO** shows the full description, **EXIT** goes back. It starts on the country of the channel you're watching.
 
 ## Channels
+- **Search for channels** (Luma TV settings > Channels; on a box with no channels also in the Home menu, the channel check
+  and a question at start-up): on a new or reset box the tuner's dish inputs are still on "automatic", which OpenPLi counts
+  as no satellite, so every scan finds nothing. Luma TV first runs OpenPLi's own satellite finder (`Screens.AutoDiseqc`:
+  inputs A and B, so a dish with one LNB or two satellites on a switch) on each satellite tuner that isn't set up, then
+  scans the satellites it found, each once, like OpenPLi's Automatic scan (network search, the old channels of those
+  satellites replaced). It searches free channels only unless a card or CI module can open paid ones. Then it plays a
+  channel and offers the channel check. On a box that is set up it offers **Search** or **Find the satellite dish again**
+  (which keeps the old settings if it finds nothing). Tuners on advanced settings, motorised dishes and FBC links are
+  left alone; the finder is called the way the box's OpenPLi version expects (8.x and 9.x differ). A box with only an
+  aerial or cable tuner gets OpenPLi's Automatic scan.
+- **No channel playing** (a box without channels): the menus sit on Luma TV's plain background (`background.mvi`, made
+  by `tools/make_background.py`) instead of the start-up picture that says "Starting up".
 - **Check which channels work** (Luma TV settings > Channels, and offered once after installing): the box tunes every
   channel once with the screen dark and the sound off, and records whether it plays free, is locked (paid), shows
   nothing (no picture: data channels such as DATA) or doesn't work ("service not found"), plus the language of its sound.

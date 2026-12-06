@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.8",
+  "version": "1.4.9",
   "date": "2026-12-06",
-  "notes": "TV and box settings: UK time, the TV on and off with the box, Polish sound first, standby after 4 hours - the box offers to switch them on. Favourites with MENU and BLUE in the channel list. A quicker channel check without a card. Recordings shows when a USB stick or drive is plugged in.",
+  "notes": "Search for channels (Luma TV settings > Channels): finds which satellite the dish points at, searches it for free channels and offers the channel check. Boxes with no channels are offered it at start-up.",
   "history": [
+    {
+      "version": "1.4.9",
+      "title": "Search for channels"
+    },
     {
       "version": "1.4.8",
       "title": "Easier everyday use: TV and box settings, Favourites"
@@ -172,16 +176,22 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "src": "plugin/background.mvi",
+      "dest": "background.mvi",
+      "base": "plugin",
+      "sha256": "dd9fdf1e743231a9de6b59b34c942d433653716170f189929e468ad86f7fa181"
+    },
+    {
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "c5ef642a65770d121318e97a0edae4a1577d9d86488968113a59518d9ba483ed"
+      "sha256": "c060dc9720abeed0c19884de754e81421ed4bce23bab64301a53cca666076fe1"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "72cee584c97c6082fd7ece08738a40ecc52033f00a3c3e4126284ab11e6b6bfe"
+      "sha256": "436c20816ebb3d433272b4dc79146f7c5f5274f7a15c646f688b53012de40235"
     },
     {
       "src": "plugin/countries.json",
@@ -199,7 +209,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "3446300d28e3b15ec7655ebd9b90390a210245876b2278e43360cc73908f137f"
+      "sha256": "d956eec90345a318bd0a40a2e8af4639c6f9e6bdc2eac6d11b110d57cc158cee"
     },
     {
       "src": "plugin/icons/all.png",

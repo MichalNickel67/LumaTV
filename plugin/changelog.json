@@ -1,5 +1,17 @@
 [
  {
+  "version": "1.4.9",
+  "date": "2026-12-06",
+  "title": "Search for channels",
+  "changes": [
+   "Luma TV settings > Channels > Search for channels. On a new or reset box it first finds which satellite the dish points at (OpenPLi's own satellite finder: a dish with one LNB, or two satellites on a switch), then searches it, then offers to check which channels work. It searches free channels only, unless a card or CI module in the box can open paid ones.",
+   "It works out what the box has: every satellite tuner gets set up and each satellite is searched once, OpenPLi 8 and 9 are both handled, and a box with only an aerial or cable tuner gets OpenPLi's automatic scan instead.",
+   "When a box has no channels, the Home menu, the channel check and the start-up question all offer the search instead of just saying there are none.",
+   "If the dish isn't found, Luma TV says what to check, and Find the satellite dish again keeps your old settings if it finds nothing.",
+   "With no channel playing, the menus sit on a plain Luma TV background instead of the Starting up picture."
+  ]
+ },
+ {
   "version": "1.4.8",
   "date": "2026-12-06",
   "title": "Easier everyday use: TV and box settings, Favourites",

@@ -1889,7 +1889,7 @@ def start_check(session):
 		pass
 	everything, left, counts = check_progress()
 	if not everything:
-		_show(session, "There are no channels yet. Run a channel search first.", 10)
+		offer_channel_search(session)
 		return
 	done = len(everything) - len(left)
 	if not done:
@@ -1948,6 +1948,459 @@ def _check_day():
 def _infobar():
 	from Screens.InfoBar import InfoBar
 	return InfoBar.instance
+
+
+# ---------------------------------------------------------------- search for channels (dish and scan)
+#
+# A new or reset box has its tuner's dish inputs on "automatic", which OpenPLi counts as no satellite:
+# every scan then finds nothing. Search for channels first runs OpenPLi's own satellite finder
+# (Screens.AutoDiseqc, what "automatic" in Tuner configuration runs) on each satellite tuner that isn't
+# set up, then scans the satellites it found - free channels only, unless the box can open paid ones -
+# and offers the channel check. It looks at what the box has instead of assuming: which tuners and of
+# what kind, and how this OpenPLi version calls the finder. Boxes with only an aerial or cable tuner
+# get OpenPLi's own Automatic scan, which knows those.
+
+SAT_AUTO = "3600"  # OpenPLi's "automatic": the satellite finder fills the dish input in
+SAT_NONE = "3601"  # "nothing connected"
+DISH_PORTS = 2  # inputs the finder tries: a dish with one LNB, or two satellites on an A/B switch
+DISH_KEYS = ("configMode", "diseqcMode", "diseqcA", "diseqcB", "diseqcC", "diseqcD")
+DISH_AUTO = {"configMode": "simple", "diseqcMode": "diseqc_a_b", "diseqcA": SAT_AUTO, "diseqcB": SAT_AUTO,
+	"diseqcC": SAT_NONE, "diseqcD": SAT_NONE}
+SIMPLE_MODES = ("single", "toneburst_a_b", "diseqc_a_b", "diseqc_a_b_c_d")  # not motorised dishes
+SAT_NAMES = {130: u"Hotbird", 192: u"Astra", 235: u"Astra", 282: u"Astra", 48: u"Astra", 90: u"Eutelsat",
+	160: u"Eutelsat", 70: u"Eutelsat", 360: u"Eutelsat", 3592: u"Thor", 420: u"Turksat", 390: u"Hellas Sat",
+	3300: u"Hispasat"}
+DISH_ADVICE = (u"Check that the cable from the dish is plugged into the box's LNB IN socket and that nothing blocks "
+	u"the dish's view of the sky, then search again.")
+SHOWIFRAME = "/usr/bin/showiframe"
+BACKGROUND = os.path.join(PLUGIN_DIR, "background.mvi")  # Luma TV's picture without "Starting up"
+_searching = [False]
+
+
+def _nims():
+	from Components.NimManager import nimmanager
+	return nimmanager
+
+
+def _tuners(kind):
+	"""The box's tuners of one kind: "sat" (FBC links left out: they follow their first tuner) or
+	"other" (aerial, cable or ATSC)."""
+	try:
+		slots = list(_nims().nim_slots)
+	except Exception as e:
+		_log("tuners:", e)
+		return []
+	result = []
+	for nim in slots:
+		try:
+			sat = nim.isCompatible("DVB-S")
+			if kind == "sat" and sat and not getattr(nim, "isFBCLink", lambda: False)():
+				result.append(nim)
+			elif kind == "other" and not sat and any(nim.isCompatible(t) for t in ("DVB-C", "DVB-T", "ATSC")):
+				result.append(nim)
+		except Exception:
+			continue
+	return result
+
+
+def tuner_sats(slot):
+	"""[(orbital position, name)] the tuner is set up for: empty while its dish inputs are still on
+	"automatic" or "nothing connected" (a new or reset box)."""
+	try:
+		nm = _nims()
+		if not nm.somethingConnected(slot):
+			return []
+		return [(int(s[0]), _u(s[1])) for s in nm.getSatListForNim(slot)]
+	except Exception as e:
+		_log("tuner %s satellites: %s" % (slot, e))
+		return []
+
+
+def box_sats():
+	"""Every satellite the box's tuners are set up for, once each, in tuner order."""
+	seen = []
+	for nim in _tuners("sat"):
+		for pos, name in tuner_sats(nim.slot):
+			if pos not in [p for p, n in seen]:
+				seen.append((pos, name))
+	return seen
+
+
+def sat_label(pos, name=u""):
+	"""u"Hotbird 13.0°E" from an orbital position (130) and OpenPLi's name for the satellite."""
+	east = pos <= 1800
+	where = u"%.1f°%s" % ((pos if east else 3600 - pos) / 10.0, u"E" if east else u"W")
+	short = SAT_NAMES.get(pos)
+	if not short:
+		short = re.sub(u"^\\s*\\d+(\\.\\d+)?\\s*[EeWw]\\s*", u"", _u(name or u"")).split(u"/")[0].strip()[:18] or u"Satellite"
+	return u"%s %s" % (short, where)
+
+
+def sats_text(sats):
+	labels = [sat_label(p, n) for p, n in sats]
+	return labels[0] if len(labels) == 1 else u", ".join(labels[:-1]) + u" and " + labels[-1]
+
+
+def dish_summary():
+	"""For the Channels menu: the satellites the box searches, or what's missing."""
+	if not _tuners("sat"):
+		return u"aerial / cable" if _tuners("other") else u"no tuner"
+	sats = box_sats()
+	if not sats:
+		return u"dish not set up"
+	label = sat_label(*sats[0])
+	return label if len(sats) == 1 else u"%s +%d" % (label, len(sats) - 1)
+
+
+def has_channels():
+	return bool(check_candidates())
+
+
+def _dish_settings(slot):
+	nim = config.Nims[slot]
+	return dict((key, getattr(nim, key).value) for key in DISH_KEYS if hasattr(nim, key))
+
+
+def _set_dish(slot, values):
+	"""Set and save a tuner's dish settings and pass them to the tuner driver, as OpenPLi's Tuner
+	configuration does."""
+	nim = config.Nims[slot]
+	for key in DISH_KEYS:
+		if key in values and hasattr(nim, key):
+			try:
+				getattr(nim, key).value = values[key]
+			except Exception as e:
+				_log("dish setting %s=%s: %s" % (key, values[key], e))
+	try:
+		nim.save()
+		configfile.save()
+	except Exception as e:
+		_log("saving the dish settings:", e)
+	try:
+		_nims().sec.update()
+	except Exception as e:
+		_log("tuner update:", e)
+
+
+def _finder_tuners(again):
+	"""Satellite tuners for the finder: the ones without a satellite, or with again ("Find the satellite
+	dish again") every one in OpenPLi's simple mode. Advanced settings, motorised dishes and tuners that
+	share another tuner's cable are left alone; a tuner switched off is only used if nothing else can be."""
+	simple, off = [], []
+	for nim in _tuners("sat"):
+		try:
+			c = config.Nims[nim.slot]
+			mode = c.configMode.value
+			if mode == "simple" and c.diseqcMode.value in SIMPLE_MODES:
+				if again or not tuner_sats(nim.slot):
+					simple.append(nim.slot)
+			elif mode == "nothing":
+				off.append(nim.slot)
+		except Exception as e:
+			_log("tuner %s: %s" % (nim.slot, e))
+	if not simple and off and not box_sats():
+		return off[:1]
+	return simple
+
+
+def _finder(slot):
+	"""OpenPLi's satellite finder and its arguments for this box. OpenPLi 8 takes (tuner, inputs,
+	voltage/tone setting, DiSEqC-on-change setting), OpenPLi 9 (tuner, inputs, search order)."""
+	from Screens.AutoDiseqc import AutoDiseqc
+	init = getattr(AutoDiseqc.__init__, "__func__", AutoDiseqc.__init__)
+	code = getattr(init, "__code__", None) or getattr(init, "func_code", None)
+	names = code.co_varnames[:code.co_argcount] if code is not None else ()
+	if "order" in names:
+		return AutoDiseqc, (slot, DISH_PORTS, "all")
+	if "simple_tone" in names:
+		nim = config.Nims[slot]
+		return AutoDiseqc, (slot, DISH_PORTS, nim.simpleDiSEqCSetVoltageTone, nim.simpleDiSEqCOnlyOnSatChange)
+	return AutoDiseqc, (slot, DISH_PORTS)
+
+
+def scan_plan(only_free):
+	"""OpenPLi's scan list for the satellite tuners, each satellite once (like its Automatic scan):
+	[{"transponders", "feid", "flags"}]. The scan follows the satellite's network tables to find new
+	transponders and replaces the channels it had for those satellites."""
+	from Screens.ScanSetup import getInitialTransponderList
+	from enigma import eComponentScan
+	flags = eComponentScan.scanNetworkSearch | eComponentScan.scanRemoveServices
+	if only_free:
+		flags |= eComponentScan.scanOnlyFree
+	plan, done = [], []
+	for nim in _tuners("sat"):
+		tlist = []
+		for pos, name in tuner_sats(nim.slot):
+			if pos not in done:
+				done.append(pos)
+				getInitialTransponderList(tlist, pos, nim.slot)
+		if tlist:
+			plan.append({"transponders": tlist, "feid": nim.slot, "flags": flags})
+	return plan
+
+
+def first_channel():
+	"""(sref, country id) of the first channel of the first country list. Before there are lists (no
+	channel check yet, on a satellite Luma TV has no free list for): the first TV channel that isn't
+	encrypted, with country None. (None, None) when there's nothing to play."""
+	try:
+		for country in build_catalog().get("countries", []):
+			for category in country.get("categories", []):
+				for name, sref in category.get("channels", []):
+					return sref, country["id"]
+	except Exception as e:
+		_log("first channel:", e)
+	for sref, name, provider, has_ca, flags, stype in read_services():
+		if stype in TV_TYPES and name and not has_ca and not ADULT.search(name):
+			return sref, None
+	return None, None
+
+
+def show_background(session):
+	"""With no channel playing (a new box has none yet) the start-up picture stays behind the menus,
+	still saying "Starting up". Put Luma TV's plain background there instead."""
+	if not config.plugins.lumatv.bootlogo.value or not os.path.exists(BACKGROUND) or not os.path.exists(SHOWIFRAME):
+		return
+	try:
+		if Screens.Standby.inStandby or session.nav.getCurrentlyPlayingServiceReference() is not None:
+			return
+		Console().ePopen("%s %s" % (SHOWIFRAME, BACKGROUND), lambda *args: None)
+		_log("nothing playing: plain background")
+	except Exception as e:
+		_log("background:", e)
+
+
+class ChannelSearch(object):
+	"""One run of Search for channels: the dish (when it isn't set up, or again on request), the scan,
+	then a picture and the offer to check which channels work."""
+
+	def __init__(self, session, again=False):
+		self.session = session
+		self.again = again
+		self.queue = []
+		self.saved = {}
+		self.found = []
+		self.slot = None
+		try:
+			self.previous = session.nav.getCurrentlyPlayingServiceOrGroup()
+		except Exception:
+			self.previous = None
+
+	def guard(self, function):
+		"""function as a callback that can't take the box down (enigma2 restarts on an error in one):
+		an error ends the search with a message."""
+		def run(*args):
+			try:
+				return function(*args)
+			except Exception as e:
+				_log("channel search stopped in %s: %s" % (getattr(function, "__name__", "?"), e))
+				_searching[0] = False
+				_show(self.session, u"The channel search stopped because of an error.\n\n%s" % e, 20)
+		return run
+
+	def start(self):
+		if _searching[0] or _check_running[0]:
+			return
+		_searching[0] = True
+		self.queue = _finder_tuners(self.again)
+		_log("channel search: satellites %s, dish finder on tuners %s" % (
+			sats_text(box_sats()) if box_sats() else "none", ",".join(chr(65 + s) for s in self.queue) or "none"))
+		if not self.queue:
+			self.scan()
+			return
+		try:
+			self.session.nav.stopService()
+		except Exception as e:
+			_log("stopping the TV:", e)
+		self.next_tuner()
+
+	def next_tuner(self):
+		if not self.queue:
+			sats = box_sats()
+			if self.found or (sats and not self.again):
+				self.scan()
+			elif sats:
+				self.finish(u"Luma TV couldn't find a satellite, so the dish settings are as they were (%s).\n\n%s" % (sats_text(sats), DISH_ADVICE))
+			else:
+				self.finish(u"Luma TV couldn't find a satellite.\n\n" + DISH_ADVICE)
+			return
+		slot = self.slot = self.queue.pop(0)
+		self.saved[slot] = _dish_settings(slot)
+		try:
+			_set_dish(slot, DISH_AUTO)
+			screen, args = _finder(slot)
+		except Exception as e:
+			_log("satellite finder:", e)
+			self.finder_done(False)
+			return
+		_log("looking for the dish on tuner %s" % chr(65 + slot))
+		if open_with_callback(self.session, self.guard(self.finder_done), screen, *args) is None:
+			self.finder_done(False)
+
+	def finder_done(self, found=False, *rest):
+		slot = self.slot
+		sats = tuner_sats(slot) if found else []
+		if sats:
+			_log("tuner %s: %s" % (chr(65 + slot), sats_text(sats)))
+			self.found.extend(sats)
+		else:
+			_log("tuner %s: no satellite found, its settings are as before" % chr(65 + slot))
+			_set_dish(slot, self.saved.get(slot) or {})
+		self.next_tuner()
+
+	def scan(self):
+		only_free = not decoder_ready()
+		try:
+			plan = scan_plan(only_free)
+		except Exception as e:
+			_log("scan list:", e)
+			plan = []
+		if not plan:
+			self.finish(u"There's nothing to search: this box has no satellite set up.\n\n" + DISH_ADVICE)
+			return
+		_log("channel search: %d transponders on %s, %s" % (sum(len(p["transponders"]) for p in plan), sats_text(box_sats()),
+			"free channels only" if only_free else "free and paid channels"))
+		try:
+			from Screens.ServiceScan import ServiceScan
+		except Exception as e:
+			self.finish(u"The channel search couldn't start.\n\n%s" % e)
+			return
+		if open_with_callback(self.session, self.guard(self.scan_done), ServiceScan, scanList=plan) is None:
+			self.finish(u"The channel search couldn't start.")
+
+	def scan_done(self, *result):
+		_searching[0] = False
+		try:
+			apply_hiding(config.plugins.lumatv.hide_locked.value)
+			ensure_bouquets(force=True)
+		except Exception as e:
+			_log("lists after the search:", e)
+		everything, left, counts = check_progress()
+		_log("channel search done: %d channels, %d not checked yet" % (len(everything), len(left)))
+		if not everything:
+			self.finish(u"The search didn't find any channels.\n\n" + DISH_ADVICE +
+				u"\n\nIf the box was moved or the dish changed, choose Find the satellite dish again.")
+			return
+		self.play()
+		session = self.session
+		if not left:
+			_show(session, u"The search found %d channels. Your lists are up to date." % len(everything), 8)
+			return
+		lc = config.plugins.lumatv
+		lc.check_state.value = ""
+		_save(lc.check_state)
+		done = len(everything) - len(left)
+
+		def answered(yes=False):
+			if yes:
+				run_check(session, left, len(everything), counts if done else None)
+			else:
+				_show(session, u"Your lists show the channels Luma TV already knows are free. To sort the rest: "
+					u"Luma TV settings > Channels > Check which channels work.", 10)
+
+		open_with_callback(session, answered, MessageBox, _n(
+			u"The search found %d channels%s.\n\nCheck which ones work now? It takes about %s. The screen goes dark while "
+			u"the box tries each channel, and afterwards only channels that play are in your lists."
+			% (len(everything), (u" (%d new)" % len(left)) if done else u"", _minutes(len(left)))), MessageBox.TYPE_YESNO)
+
+	def play(self):
+		"""The channel that was on, or else the first channel of the first list, so there's a picture."""
+		try:
+			if self.session.nav.getCurrentlyPlayingServiceReference() is not None:
+				return
+		except Exception:
+			return
+		if self.previous is not None:
+			_play(self.session.nav, self.previous)
+			return
+		sref, cc = first_channel()
+		if sref and cc:
+			zap_to(self.session, sref, cc)
+		elif sref:
+			_play(self.session.nav, eServiceReference(sref))
+
+	def finish(self, text):
+		_searching[0] = False
+		self.play()
+		show_background(self.session)
+		_show(self.session, text, 60)
+
+
+def start_search(session, again=False):
+	search = ChannelSearch(session, again)
+	search.guard(search.start)()
+
+
+def _search_question(intro=u""):
+	sats = box_sats()
+	what = u"channels" if decoder_ready() else u"free channels"
+	if sats:
+		how = u"The box searches %s for %s. It takes a few minutes, and the picture is off while it searches." % (sats_text(sats), what)
+	else:
+		how = (u"First the box finds which satellite your dish points at, then it searches it for %s. It takes about 5 "
+			u"minutes, and the picture is off while it searches." % what)
+	return _n((intro + u"\n\n" if intro else u"") + u"Search for channels now?\n\n" + how)
+
+
+def openpli_scan(session):
+	"""OpenPLi's own Automatic scan, for aerial and cable tuners. The lists are redone when it closes."""
+	try:
+		from Screens.ScanSetup import ScanSimple
+	except Exception as e:
+		_show(session, u"Couldn't open OpenPLi's automatic scan.\n\n%s" % e, 10)
+		return
+	search = ChannelSearch(session)
+	open_with_callback(session, search.guard(search.scan_done), ScanSimple)
+
+
+def offer_channel_search(session, intro=u"There are no channels on this box yet."):
+	"""Yes/No: search for channels (when there are none, at start-up or from the channel check)."""
+	if _searching[0] or _check_running[0]:
+		return
+	if not _tuners("sat"):
+		if _tuners("other"):
+			open_with_callback(session, lambda yes=False: yes and openpli_scan(session), MessageBox, _n(
+				intro + u"\n\nThis box's tuner is for an aerial or cable. Search with OpenPLi's automatic scan now?"), MessageBox.TYPE_YESNO)
+		else:
+			_show(session, intro + u"\n\nThis box has no tuner to search with.", 10)
+		return
+	open_with_callback(session, lambda yes=False: yes and start_search(session), MessageBox, _search_question(intro), MessageBox.TYPE_YESNO)
+
+
+def open_channel_search(session):
+	"""Luma TV settings > Channels > Search for channels."""
+	if _searching[0] or _check_running[0]:
+		return
+	try:
+		if session.nav.getRecordings():
+			_show(session, u"The box is recording. Search for channels after the recording has finished.", 10)
+			return
+	except Exception:
+		pass
+	sat, other = _tuners("sat"), _tuners("other")
+	sats = box_sats()
+	if not sat or (not sats and not other):
+		offer_channel_search(session, u"")
+		return
+	choices = []
+	if sats:
+		choices.append((_n(u"Search %s" % sats_text(sats)), "search"))
+		choices.append((_n(u"Find the satellite dish again, then search"), "dish"))
+	else:
+		choices.append((_n(u"Find the satellite dish, then search"), "search"))
+	if other:
+		choices.append((_n(u"Aerial or cable: OpenPLi's automatic scan"), "other"))
+
+	def chosen(choice=None):
+		if not choice:
+			return
+		if choice[1] == "other":
+			openpli_scan(session)
+		else:
+			start_search(session, again=choice[1] == "dish")
+
+	open_with_callback(session, chosen, ChoiceBox, title=_n(u"Search for channels. It takes a few minutes, and the picture is "
+		u"off while it searches."), list=choices)
 
 
 # ---------------------------------------------------------------- Favourites
@@ -2274,6 +2727,8 @@ def open_home(session, all_settings):
 			("Channels", "", "tv", "channels"),
 			("TV guide", "", "guide", "guide"),
 		]
+		if not has_channels():
+			rows.insert(0, ("Search for channels", "no channels yet", "tv", "search"))
 		if has_recording_storage():
 			rows.append(("Recordings", "", "rec", "recordings"))
 		rows += [
@@ -2287,7 +2742,9 @@ def open_home(session, all_settings):
 
 	def select(screen, key):
 		infobar = _infobar()
-		if key == "channels":
+		if key == "search":
+			open_channel_search(session)
+		elif key == "channels":
 			open_countries(session, parent=screen)
 		elif key == "guide":
 			screen.finish(lambda: open_guide(session))
@@ -3746,6 +4203,7 @@ def open_channel_settings(session, parent):
 
 	def build():
 		return [
+			("Search for channels", dish_summary(), "tv", "search"),
 			("Check which channels work", _checked_summary(), "refresh", "check"),
 			("Hide paid channels", _on_off(lc.hide_locked.value), "lock", "hide"),
 			("Paid channels and subscriptions", _on_off(lc.subscription.value), "lock", "subscriptions"),
@@ -3763,6 +4221,8 @@ def open_channel_settings(session, parent):
 			open_hidden(session, screen)
 		elif key == "subscriptions":
 			open_subscriptions(session, screen)
+		elif key == "search":
+			open_channel_search(session)
 		elif key == "check":
 			start_check(session)
 		elif key == "hide":
@@ -4881,9 +5341,17 @@ def _get_updater(session):
 
 
 def _ask_check(session):
-	"""After start-up: offer the channel check until it has been done once (at most once a day)."""
+	"""After start-up: offer a channel search while the box has no channels, and the channel check until
+	it has been done once (each at most once a day)."""
 	lc = config.plugins.lumatv
 	if Screens.Standby.inStandby:
+		return
+	if not has_channels():
+		today = time.strftime("%Y-%m-%d")
+		if lc.check_asked_day.value != today:
+			lc.check_asked_day.value = today
+			_save(lc.check_asked_day)
+			offer_channel_search(session)
 		return
 	if lc.check_state.value == "done":
 		if not lc.recheck_offered.value:
@@ -5312,6 +5780,7 @@ def sessionstart(reason, session=None, **kwargs):
 		_live = LiveCheck(session)
 		later(5, _boot_dns)
 		later(8, _boot_channels)
+		later(20, show_background, session)  # nothing playing (no channels yet): not the "Starting up" picture
 		later(BOOT_DELAY, _boot_check)
 		later(60, auto_match_tv, session)
 		later(BOOT_DELAY + 20, _offer_skin, session)
