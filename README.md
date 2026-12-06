@@ -3,8 +3,9 @@
 A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), with a built-in updater.
 
 ## Install
-- **On any OpenPLi 8 or 9 box, from a USB stick:** download `LumaTV-<version>-USB.zip` from
-  [Releases](https://github.com/MichalNickel67/LumaTV/releases/latest) and follow [INSTALL.md](INSTALL.md)
+- **On any OpenPLi 8 or 9 box, from a USB stick:** download
+  [LumaTV-USB-install.zip](https://github.com/MichalNickel67/LumaTV/raw/main/releases/LumaTV-USB-install.zip)
+  (always the latest version) and follow [INSTALL.md](INSTALL.md)
   (copy the `.ipk` onto a stick, plug it in, Install extensions, restart, say Yes to the Luma TV look).
 - **Over the network:** `opkg install https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.2_all.ipk`
 - After installing, the box offers to switch to the Luma TV look (or: **Menu > Setup > System > GUI settings > Skin > LumaTV**).
@@ -96,7 +97,7 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 ## Releasing an update
 1. Add the version to `plugin/changelog.json` (newest first, plain English).
 2. Build the package: `tools/build_lumatv.py <version>` (it also puts the version on the start-up picture) and put it
-   in `releases/`. Attach `LumaTV-<version>-USB.zip` (the `.ipk` plus INSTALL.md) to a GitHub release.
+   in `releases/`, with `releases/LumaTV-USB-install.zip` (the `.ipk` plus the install guide as a text file).
 3. Copy changed skin files into `skin/` and plugin files into `plugin/`.
 4. Run `tools/make_manifest.py <version> "<notes shown on the TV>"`. It lists every file under `skin/` and `plugin/`
    with its SHA-256 in `version.json`:

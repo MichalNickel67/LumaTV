@@ -7,11 +7,11 @@ channel logos and updates from GitHub.
 ## What you need
 - The box, connected to the TV and the satellite dish.
 - A USB stick formatted as **FAT32** (most sticks are).
-- `LumaTV-<version>-USB.zip` from the **Releases** page of this repository:
-  https://github.com/MichalNickel67/LumaTV/releases/latest
+- The USB install file (always the latest version):
+  https://github.com/MichalNickel67/LumaTV/raw/main/releases/LumaTV-USB-install.zip
 
 ## Steps
-1. **Copy the package onto the stick.** Unzip `LumaTV-<version>-USB.zip` on your computer. Copy the file
+1. **Copy the package onto the stick.** Unzip `LumaTV-USB-install.zip` on your computer. Copy the file
    `lumatv_<version>_all.ipk` onto the USB stick, in the top level (not inside a folder). Don't unzip or rename the
    `.ipk` file itself.
 2. **Plug the stick into the box** while it is showing TV. OpenPLi shows *"... connected successfully. The following
