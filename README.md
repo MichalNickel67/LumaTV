@@ -4,17 +4,24 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Install
 - **From GitHub (box on the network):** in OpenWebif, or with `opkg install`, install
-  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.0_all.ipk`
+  `https://raw.githubusercontent.com/MichalNickel67/LumaTV/main/releases/lumatv_1.4.1_all.ipk`
 - **From a USB stick:** copy the `.ipk` file from `releases/` onto the stick as it is (don't unzip it), plug it in, then
   **Menu > Setup > Luma TV > Update from USB stick** (or `opkg install /media/usb/<file>.ipk` the first time).
 - Switch it on: **Menu > Setup > System > GUI Settings > GUI Skin > LumaTV**.
 
 ## Menus
-- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Hide this channel, Luma TV settings, Fit to screen,
-  All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
+- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Hide this channel, Luma TV settings, Network & Wi-Fi,
+  Fit to screen, All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
 - **GUIDE** opens the Luma TV guide (it can be switched back to OpenPLi's in Luma TV settings > Screen and look).
 - **Channel list colour buttons**: Red Countries, Green All + flags, Yellow show/hide paid channels, Blue Favourites.
-- **Luma TV settings**: Channels, Screen and look, Updates, What's new and About this box.
+- **Luma TV settings**: Channels, Screen and look, Network & Wi-Fi, Updates, What's new and About this box.
+
+## Network & Wi-Fi
+- Home menu (or Luma TV settings) > **Network & Wi-Fi** shows the Wi-Fi network, its signal and the box's IP address.
+- **Wi-Fi network**: pick another network from a scan, then type its password with the remote.
+- **IP address**: OpenPLi's adapter settings. For a fixed (static) IP, set Use DHCP to No and fill in the address,
+  netmask, gateway and DNS.
+- **Test the connection** and **All network settings** open OpenPLi's own network test and network menu.
 
 ## TV guide
 - One row per channel: logo, what's on now with a progress bar and the time left, and what's next. The details of the
@@ -68,6 +75,9 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   showing (not over a menu). Nothing updates without asking.
 - If the box isn't online yet (Wi-Fi still connecting), it tries again after 30 s, 1, 2, 5, 10 and 30 minutes.
   "Not now" waits until the next restart or 12 hours. What happened is written to `/tmp/lumatv.log`.
+- **Update now** opens the update screen: downloading, then installing, each with a progress bar (every file is checked
+  before anything is written), then **Restart now / Later**. It stays on screen until the update is done. USB updates use
+  the same screen.
 - **What's new** (Luma TV settings, and About this box) lists every version with what changed, from `plugin/changelog.json`.
 - **Menu > Setup > Luma TV**: check GitHub now, update from a USB stick, or turn the start-up check off.
 
@@ -86,7 +96,9 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Layout
 - `skin/skin.xml`: the Luma TV changes. It loads `skin_base.xml` (the full skin, inside the package) first, so anything defined here wins.
-- `plugin/plugin.py`: Home menu, TV guide, channel check, countries, logos, picture, about, fit to screen and the updater (Python 2 and 3).
+- `plugin/plugin.py`: Home menu, TV guide, channel check, countries, logos, picture, network, about, fit to screen and the
+  updater (Python 2 and 3). Every screen is opened through `open_screen()`: enigma2 puts the screen underneath to sleep
+  before it builds a new one, so if building fails it wakes it again instead of leaving the remote dead.
 - `plugin/countries.json`: how free channels are sorted into countries and categories, and the country order.
 - `plugin/changelog.json`: the version history shown in What's new.
 - `releases/`: full install packages.

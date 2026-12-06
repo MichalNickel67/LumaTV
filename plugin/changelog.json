@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.4.1",
+  "date": "2026-12-06",
+  "title": "TV guide fixed, update progress and a Network menu",
+  "changes": [
+   "The TV guide opens properly. In 1.4.0 opening it could stop the remote working until the box was unplugged - sorry about that.",
+   "If a Luma TV screen ever fails to open, the remote keeps working.",
+   "Updates have their own screen: downloading, then installing, each with a progress bar, then a question about restarting. It stays until the update is done.",
+   "Network & Wi-Fi in the Home menu and in Luma TV settings: see your Wi-Fi network, signal and IP address, choose another Wi-Fi network, set a fixed (static) IP address, or test the connection."
+  ]
+ },
+ {
   "version": "1.4.0",
   "date": "2026-12-06",
   "title": "Proper logos, a simple TV guide and an easier Countries list",

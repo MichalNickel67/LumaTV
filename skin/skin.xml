@@ -174,7 +174,7 @@
 	</screen>
 
 	<screen name="LumaGuide" position="fill" flags="wfNoBorder" backgroundColor="#100A0F1C">
-		<!-- Luma TV 1.4.0: TV guide - now and next on every channel, details alongside -->
+		<!-- Luma TV 1.4.0: TV guide - now and next on every channel, details alongside (1.4.1: opens reliably) -->
 		<eLabel text="LUMA TV" position="110,56" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
 		<widget source="title" render="Label" position="110,96" size="1100,70" font="Medium;48" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" noWrap="1" halign="left" valign="center" zPosition="1"/>
 		<widget source="when" render="Label" position="1300,104" size="500,56" font="Medium;40" foregroundColor="accentsoft" backgroundColor="secondBG" transparent="1" noWrap="1" halign="right" valign="center" zPosition="1"/>
@@ -219,6 +219,18 @@
 		<widget source="free" render="Label" position="360,690" size="400,50" font="Medium;34" foregroundColor="green" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
 		<widget source="paid" render="Label" position="760,690" size="400,50" font="Medium;34" foregroundColor="orange" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
 		<widget source="dead" render="Label" position="1160,690" size="400,50" font="Medium;34" foregroundColor="red" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="hint" render="Label" position="260,880" size="1400,96" font="Regular;28" foregroundColor="grey" backgroundColor="#000A0F1C" transparent="1" halign="center" valign="center"/>
+	</screen>
+
+	<screen name="LumaUpdate" position="fill" flags="wfNoBorder" backgroundColor="#000A0F1C">
+		<!-- Luma TV 1.4.1: an update from start to finish - downloading, installing, then the restart question -->
+		<eLabel text="LUMA TV" position="110,56" size="400,40" font="Bold;28" foregroundColor="accent2" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="left" valign="center"/>
+		<widget source="title" render="Label" position="260,226" size="1400,70" font="Medium;52" foregroundColor="foreground" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="percent" render="Label" position="260,310" size="1400,160" font="Bold;130" foregroundColor="foreground" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<ePixmap pixmap="menu/check_track.png" position="360,496" size="1200,24" alphatest="blend"/>
+		<widget source="progress" render="Progress" position="360,496" size="1200,24" pixmap="menu/check_fill.png" transparent="1" borderWidth="0" zPosition="1"/>
+		<widget source="stage" render="Label" position="260,552" size="1400,56" font="Regular;40" foregroundColor="foreground" backgroundColor="#000A0F1C" transparent="1" noWrap="1" halign="center" valign="center"/>
+		<widget source="detail" render="Label" position="260,616" size="1400,100" font="Regular;34" foregroundColor="accentsoft" backgroundColor="#000A0F1C" transparent="1" halign="center" valign="top"/>
 		<widget source="hint" render="Label" position="260,880" size="1400,96" font="Regular;28" foregroundColor="grey" backgroundColor="#000A0F1C" transparent="1" halign="center" valign="center"/>
 	</screen>
 

@@ -165,11 +165,18 @@ def g_luma(d, c=ACC):
     d.ellipse(sc(X0 + 35, 6, X0 + 41, 12), fill=c)
 
 
+def g_wifi(d, c=FG):
+    cx, cy = X0 + 24, 38
+    for r in (8, 16, 24):
+        d.arc(sc(cx - r, cy - r, cx + r, cy + r), start=225, end=315, fill=c, width=3 * S)
+    d.ellipse(sc(cx - 3, cy - 3, cx + 3, cy + 3), fill=c)
+
+
 GLYPHS = {"luma": g_luma, "tv": g_tv, "guide": g_guide, "rec": g_rec, "timer": g_timer, "gear": g_gear, "power": g_power,
           "globe": g_globe, "all": g_all, "star": g_star, "lock": g_lock, "update": g_update, "usb": g_usb,
           "bell": g_bell, "info": g_info, "home": g_home, "buttons": g_buttons, "refresh": g_refresh,
           "news": g_news, "sport": g_sport, "kids": g_kids, "music": g_music, "docs": g_docs, "shop": g_shop,
-          "film": g_film, "more": g_more}
+          "film": g_film, "more": g_more, "wifi": g_wifi}
 for name, fn in GLYPHS.items():
     im, d = canvas()
     fn(d)

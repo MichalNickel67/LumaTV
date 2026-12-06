@@ -1,15 +1,15 @@
 {
   "name": "Luma TV",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "date": "2026-12-06",
-  "notes": "Logos that keep their shape, a simple TV guide on the GUIDE button, Countries in one list (Polska and English first), channels that show nothing are hidden, Hide this channel, no Timers, new About this box and What's new, and 4K on a 4K TV.",
-  "package": "releases/lumatv_1.4.0_all.ipk",
+  "notes": "Fixes the TV guide (in 1.4.0 it could stop the remote working). Updates now show their own screen with progress bars, and Network & Wi-Fi is in the Home menu.",
+  "package": "releases/lumatv_1.4.1_all.ipk",
   "files": [
     {
       "src": "skin/skin.xml",
       "dest": "skin.xml",
       "base": "skin",
-      "sha256": "f12a19641f4ef7d3c3d301025e336aaf74ea8d45fc95dcb113d9d8b2f394ba5c"
+      "sha256": "95300bf0db7828de32f067a40f4ef56b2931e09923d0f7052a854610ece56b22"
     },
     {
       "src": "skin/menu/check_fill.png",
@@ -93,7 +93,7 @@
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "23faaddeb6fffe1152832ca543953083e6ef3ca99019a0ae4e868b86dd9775c8"
+      "sha256": "7ff1e6e0899fb289b240db1dff97b0c2e3fe707eec4232f78059be9a99f37b8e"
     },
     {
       "src": "plugin/countries.json",
@@ -111,7 +111,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "35bc2f2b2997628f5155d525d59998c4d8d2dea18a9e8649cfa557c4ebb3b335"
+      "sha256": "1152739fff18819f8df89c3c3f03faa59d9b91d0a5fc8ec4ba837a0db3d0183a"
     },
     {
       "src": "plugin/icons/all.png",
@@ -604,6 +604,12 @@
       "dest": "icons/usb.png",
       "base": "plugin",
       "sha256": "90dba8851eef104ec987ca53f2c9667f2beae23f9c4905141d03414c47245085"
+    },
+    {
+      "src": "plugin/icons/wifi.png",
+      "dest": "icons/wifi.png",
+      "base": "plugin",
+      "sha256": "e2b5278be4edc69dc688c55367dfe0dccec04b5b171d1468e8e335001f0461e9"
     }
   ]
 }

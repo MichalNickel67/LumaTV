@@ -16,10 +16,14 @@
 # - Channel logos: Luma TV's logo pack (tiles made from the picons project,
 #   github.com/picons/picons), or copied from another box on the network.
 # - About this box, What's new (changelog.json), match the TV's picture size.
+# - Network & Wi-Fi: the Wi-Fi network, signal and IP address; pick a network, set a fixed IP, test.
+# - Every screen opens through open_screen(): if one fails to build, the screen underneath is woken
+#   again (enigma2 would otherwise leave the remote dead).
 # - Luma TV start-up picture instead of OpenPLi's (the original is kept and put back if
 #   it's switched off).
 # - Fit to screen for TVs that zoom in and cut off the edges.
-# - Updates from GitHub (offered when you're watching TV, never forced) or a USB stick.
+# - Updates from GitHub (offered when you're watching TV, never forced) or a USB stick, shown on their
+#   own screen: downloading and installing with progress bars, then a question about restarting.
 #
 # GitHub updates are described by version.json in the repo. Every file is
 # downloaded and checked against its sha256 before anything is written, and
@@ -269,13 +273,45 @@ def _log(*parts):
 		pass
 
 
+def open_screen(session, screen, *args, **kwargs):
+	"""session.open / openWithCallback that can't leave the remote dead.
+
+	enigma2 puts the screen underneath to sleep before it builds a new one. If building the new
+	one fails, nothing wakes the old one again: the picture keeps playing but no button - not
+	even power - does anything. This wakes it, logs what went wrong and returns None.
+	"""
+	callback = kwargs.pop("callback", None)
+	stack = getattr(session, "dialog_stack", None)
+	depth = len(stack) if stack is not None else -1
+	before = getattr(session, "current_dialog", None)
+	try:
+		if callback is not None:
+			return session.openWithCallback(callback, screen, *args, **kwargs)
+		return session.open(screen, *args, **kwargs)
+	except Exception as e:
+		_log("couldn't open %s: %s" % (getattr(screen, "__name__", screen), e))
+		_wake(session, depth, before)
+		return None
+
+
+def open_with_callback(session, callback, screen, *args, **kwargs):
+	kwargs["callback"] = callback
+	return open_screen(session, screen, *args, **kwargs)
+
+
+def _wake(session, depth, before):
+	try:
+		if depth >= 0 and not session.in_exec and len(session.dialog_stack) == depth + 1 and session.current_dialog is before:
+			session.popCurrent()
+			_log("woke the screen underneath again")
+	except Exception as e:
+		_log("couldn't wake the screen underneath:", e)
+
+
 def _show(session, text, timeout=8, kind=None):
 	"""A message on top of whatever is showing (falls back to a popup if a screen is mid-close)."""
 	kind = MessageBox.TYPE_INFO if kind is None else kind
-	try:
-		session.open(MessageBox, _n(text), kind, timeout=timeout)
-	except Exception as e:
-		print("[LumaTV] message as popup:", e)
+	if open_screen(session, MessageBox, _n(text), kind, timeout=timeout) is None:
 		_popup(text, timeout if timeout > 0 else 10)
 
 
@@ -336,10 +372,16 @@ def _dest_path(entry):
 	return dest
 
 
-def apply_update(manifest):
-	"""Runs in a worker thread. Downloads and verifies every file before writing any."""
+def apply_update(manifest, report=None):
+	"""Runs in a worker thread. Downloads and verifies every file before writing any.
+
+	report(stage, done, total) hears how far it has got: stage "download", then "install".
+	"""
+	report = report or (lambda stage, done, total: None)
+	files = manifest.get("files", [])
 	staged = []
-	for entry in manifest.get("files", []):
+	report("download", 0, len(files))
+	for entry in files:
 		if not entry.get("sha256"):
 			raise ValueError("%s has no checksum" % entry.get("src"))
 		data = fetch(entry["src"])
@@ -348,10 +390,13 @@ def apply_update(manifest):
 		if hashlib.sha256(data).hexdigest() != entry["sha256"].lower():
 			raise ValueError("checksum mismatch for %s" % entry["src"])
 		staged.append((_dest_path(entry), data))
-	for dest, data in staged:
+		report("download", len(staged), len(files))
+	report("install", 0, len(staged))
+	for done, (dest, data) in enumerate(staged, 1):
 		_makedirs(os.path.dirname(dest))
 		_write_bytes(dest, data)
 		os.chmod(dest, 0o644)
+		report("install", done, len(staged))
 	for entry in manifest.get("remove", []):
 		try:
 			os.remove(_dest_path(entry))
@@ -1191,9 +1236,9 @@ class FitScreen(Screen):
 
 def fit_to_screen(session):
 	if can_fit():
-		session.openWithCallback(lambda saved=False: saved and _show(session, "Saved. The box will keep this size.", 5), FitScreen)
+		open_with_callback(session, lambda saved=False: saved and _show(session, "Saved. The box will keep this size.", 5), FitScreen)
 	else:
-		session.open(MessageBox, "This box can't shrink its picture.\n\n"
+		open_screen(session, MessageBox, "This box can't shrink its picture.\n\n"
 			"Your TV is zooming in. On the TV's remote, open Picture settings and set Picture size (or Aspect ratio) to Just Scan, Screen Fit, Full Pixel, 1:1 or Original.\n\n"
 			"Luma TV's own screens already stay clear of the edges.", MessageBox.TYPE_INFO)
 
@@ -1296,13 +1341,13 @@ class LumaList(Screen):
 				self.select(self, current[3])
 			except Exception as e:
 				print("[LumaTV] menu action failed:", e)
-				self.session.open(MessageBox, "Something went wrong.\n\n%s" % e, MessageBox.TYPE_ERROR, timeout=10)
+				open_screen(self.session, MessageBox, "Something went wrong.\n\n%s" % e, MessageBox.TYPE_ERROR, timeout=10)
 
 	def menu(self):
 		self.finish(self.menu_action)
 
 	def open_child(self, title, build, select, hint=HINT, layout=None):
-		self.session.openWithCallback(self.child_closed, LumaList, title, build, select, hint, None, layout)
+		open_with_callback(self.session, self.child_closed, LumaList, title, build, select, hint, None, layout)
 
 	def child_closed(self, result=None):
 		if isinstance(result, tuple) and result and result[0] == "done":
@@ -1325,7 +1370,7 @@ def _after_close(result=None):
 
 
 def open_root(session, title, build, select, hint=HINT, menu=None):
-	session.openWithCallback(_after_close, LumaList, title, build, select, hint, menu)
+	open_with_callback(session, _after_close, LumaList, title, build, select, hint, menu)
 
 
 def _play(nav, ref):
@@ -1670,7 +1715,7 @@ class ChannelCheck(Screen):
 		if self.asking or self.ended:
 			return
 		self.asking = True
-		self.session.openWithCallback(self.stop_answered, MessageBox,
+		open_with_callback(self.session, self.stop_answered, MessageBox,
 			"Stop checking for now?\n\nWhat has been checked is kept. Next time, the check carries on from here.", MessageBox.TYPE_YESNO)
 
 	def stop_answered(self, yes):
@@ -1773,7 +1818,7 @@ def _minutes(count):
 
 def run_check(session, services, total, counts):
 	_mark_adult()
-	session.openWithCallback(lambda text=None: text and _show(session, text, 30), ChannelCheck, services, total, counts)
+	open_with_callback(session, lambda text=None: text and _show(session, text, 30), ChannelCheck, services, total, counts)
 
 
 def start_check(session):
@@ -1789,11 +1834,11 @@ def start_check(session):
 		return
 	done = len(everything) - len(left)
 	if not done:
-		session.openWithCallback(lambda yes: yes and run_check(session, everything, len(everything), None), MessageBox,
+		open_with_callback(session, lambda yes: yes and run_check(session, everything, len(everything), None), MessageBox,
 			"Check which of your %d channels work?\n\nIt takes about %s. The screen goes dark and the sound is off while the box tries each channel. You can stop at any time with EXIT and carry on later.\n\nAfterwards only channels that play are in your lists." % (len(everything), _minutes(len(everything))),
 			MessageBox.TYPE_YESNO)
 	elif left and config.plugins.lumatv.check_state.value != "done":
-		session.openWithCallback(lambda yes: yes and run_check(session, left, len(everything), counts), MessageBox,
+		open_with_callback(session, lambda yes: yes and run_check(session, left, len(everything), counts), MessageBox,
 			"Carry on checking your channels?\n\n%d of %d are done, %d to go (about %s)." % (done, len(everything), len(left), _minutes(len(left))),
 			MessageBox.TYPE_YESNO)
 	else:
@@ -1812,7 +1857,7 @@ def start_check(session):
 			elif choice:
 				run_check(session, everything, len(everything), None)
 
-		session.openWithCallback(chosen, ChoiceBox, title="Your channels were checked on %s." % _check_day(), list=choices)
+		open_with_callback(session, chosen, ChoiceBox, title="Your channels were checked on %s." % _check_day(), list=choices)
 
 
 def free_to_recheck(everything=None):
@@ -1829,7 +1874,7 @@ def offer_recheck(session):
 	_save(config.plugins.lumatv.recheck_offered)
 	if not free:
 		return
-	session.openWithCallback(lambda yes: yes and run_check(session, free, len(free), None), MessageBox,
+	open_with_callback(session, lambda yes: yes and run_check(session, free, len(free), None), MessageBox,
 		"Luma TV %s is installed (see Luma TV settings > What's new).\n\n"
 		"It can now spot channels that show nothing - like DATA - and channels that have become paid.\n\n"
 		"Check your %d free channels again? It takes about %s." % (installed_version(), len(free), _minutes(len(free))),
@@ -2000,7 +2045,7 @@ def ask_hide_channel(session, sref, done=None):
 			else:
 				note()
 
-	session.openWithCallback(_safe(answered), MessageBox, _n(u"Hide %s?\n\nIt won't be in any channel list." % name), MessageBox.TYPE_YESNO)
+	open_with_callback(session, _safe(answered), MessageBox, _n(u"Hide %s?\n\nIt won't be in any channel list." % name), MessageBox.TYPE_YESNO)
 
 
 def open_home(session, all_settings):
@@ -2015,6 +2060,7 @@ def open_home(session, all_settings):
 			rows.append(("Hide this channel", _service_name(sref), "lock", ("hide", sref)))
 		rows += [
 			("Luma TV settings", "", "luma", "luma"),
+			("Network & Wi-Fi", _network_short(), "wifi", "network"),
 			("Fit to screen", "", "buttons", "fit"),
 			("All settings", "", "gear", "settings"),
 			("Standby / restart", "", "power", "power"),
@@ -2033,6 +2079,8 @@ def open_home(session, all_settings):
 			ask_hide_channel(session, key[1], screen.finish)
 		elif key == "luma":
 			open_settings(session, parent=screen)
+		elif key == "network":
+			open_network(session, screen)
 		elif key == "fit":
 			fit_to_screen(session)
 		elif key == "settings":
@@ -2045,6 +2093,7 @@ def open_home(session, all_settings):
 
 # ---------------------------------------------------------------- TV guide
 
+NETWORK_HINT = "OK  change        EXIT  back        For a fixed IP: open IP address, set Use DHCP to No"
 GUIDE_HINT = u"OK  watch        LEFT / RIGHT  earlier / later        INFO  more        EXIT  back"
 _guide_picons = {}
 
@@ -2168,11 +2217,23 @@ class LumaGuide(Screen):
 			"nextBouquet": _safe(lambda: self.step_country(1)),
 			"prevBouquet": _safe(lambda: self.step_country(-1)),
 		}, -1)
-		self["list"].onSelectionChanged.append(_safe(self.selected))
-		self.onLayoutFinish.append(_safe(self.fill))
+		self["list"].onSelectionChanged.append(self.selected)
+		self.onLayoutFinish.append(self.fill)  # a method: enigma2 exec()s anything else in onLayoutFinish
 		self.onClose.append(_guide_picons.clear)
 
 	def fill(self):
+		try:
+			self._fill()
+		except Exception as e:
+			_log("guide: couldn't fill the list:", e)
+
+	def selected(self):
+		try:
+			self._selected()
+		except Exception as e:
+			_log("guide: couldn't show the details:", e)
+
+	def _fill(self):
 		country = self.country
 		cats = country_categories(country) if country else []
 		channels = [(s, n) for n, s in (cats[0]["channels"] if cats else [])]
@@ -2217,7 +2278,7 @@ class LumaGuide(Screen):
 			timeline += u"     Next  %s  %s" % (_clock(next_ev[0]), _u(next_ev[2] or u""))
 		return (_n(name), _n(title), _n(timeline), percent, u"", picon_pixmap(sref), (sref, now_ev, next_ev))
 
-	def selected(self):
+	def _selected(self):
 		current = self["list"].getCurrent()
 		if not current:
 			for key in ("event", "time", "description", "next"):
@@ -2261,7 +2322,7 @@ class LumaGuide(Screen):
 		begin, duration, title, short, extended = current[6][1]
 		text = u"%s\n%s, %s – %s\n\n%s" % (_u(title or u""), time.strftime("%A %d %B", time.localtime(begin)), _clock(begin), _clock(begin + duration),
 			u"\n\n".join(_u(x) for x in (short, extended) if x) or u"No description.")
-		self.session.open(MessageBox, _n(text), MessageBox.TYPE_INFO)
+		open_screen(self.session, MessageBox, _n(text), MessageBox.TYPE_INFO)
 
 	def step_country(self, direction):
 		countries = self.catalog.get("countries", [])
@@ -2288,11 +2349,12 @@ class LumaGuide(Screen):
 				self.first_fill = True
 				self.fill()
 
-		self.session.openWithCallback(chosen, LumaList, "Guide for which country?", build, select)
+		open_with_callback(self.session, chosen, LumaList, "Guide for which country?", build, select)
 
 
 def open_guide(session, country=None):
-	session.open(LumaGuide, country)
+	"""The Luma TV guide, or None if it couldn't open (the remote keeps working either way)."""
+	return open_screen(session, LumaGuide, country)
 
 
 def open_power(session, parent):
@@ -2306,11 +2368,11 @@ def open_power(session, parent):
 	def select(screen, key):
 		from Screens.Standby import Standby, TryQuitMainloop
 		if key == "standby":
-			screen.finish(lambda: session.open(Standby))
+			screen.finish(lambda: open_screen(session, Standby))
 		elif key == "gui":
-			session.open(TryQuitMainloop, 3)
+			open_screen(session, TryQuitMainloop, 3)
 		elif key == "reboot":
-			session.open(TryQuitMainloop, 2)
+			open_screen(session, TryQuitMainloop, 2)
 
 	parent.open_child("Standby / restart", build, select)
 
@@ -2326,6 +2388,7 @@ def open_settings(session, parent=None):
 		return [
 			("Channels", "", "tv", "channels"),
 			("Screen and look", "", "buttons", "look"),
+			("Network & Wi-Fi", _network_short(), "wifi", "network"),
 			("Updates", "version %s" % installed_version(), "update", "updates"),
 			("What's new", "", "news", "whatsnew"),
 			("About this box", "", "info", "about"),
@@ -2336,6 +2399,8 @@ def open_settings(session, parent=None):
 			open_channel_settings(session, screen)
 		elif key == "look":
 			open_look_settings(session, screen)
+		elif key == "network":
+			open_network(session, screen)
 		elif key == "updates":
 			open_update_settings(session, screen, updater)
 		elif key == "whatsnew":
@@ -2400,16 +2465,131 @@ def _network_text():
 	if not ip:
 		return "not connected"
 	if _read_first(("/sys/class/net/wlan0/operstate",)) == "up":
-		quality = ""
-		try:
-			with open("/proc/net/wireless") as f:
-				for line in f:
-					if line.strip().startswith("wlan0:"):
-						quality = "  ·  signal %d%%" % min(100, int(float(line.split()[2].strip(".")) * 100 / 70))
-		except (IOError, OSError, ValueError, IndexError):
-			pass
-		return u"Wi-Fi  ·  %s%s" % (ip, quality)
+		quality = _wifi_quality("wlan0")
+		return u"Wi-Fi  ·  %s%s" % (ip, u"  ·  signal %d%%" % quality if quality is not None else u"")
 	return u"cable  ·  %s" % ip
+
+
+# ---------------------------------------------------------------- network & Wi-Fi
+
+WIRELESS_PROC = "/proc/net/wireless"
+WPA_FILES = ("/etc/wpa_supplicant.%s.conf", "/etc/wpa_supplicant.conf")
+
+
+def _wifi_quality(iface):
+	"""Wi-Fi signal in % (from /proc/net/wireless), or None."""
+	try:
+		with open(WIRELESS_PROC) as f:
+			for line in f:
+				if line.strip().startswith(iface + ":"):
+					return min(100, int(float(line.split()[2].strip(".")) * 100 / 70))
+	except (IOError, OSError, ValueError, IndexError):
+		pass
+	return None
+
+
+def _wifi_name(iface):
+	"""The name of the Wi-Fi network the box is set to join (never the password)."""
+	for path in WPA_FILES:
+		path = path % iface if "%s" in path else path
+		try:
+			with open(path, "rb") as f:
+				text = _u(f.read())
+		except (IOError, OSError):
+			continue
+		m = re.search(u'^\\s*ssid="(.*)"\\s*$', text, re.M)
+		if m:
+			return m.group(1)
+	return u""
+
+
+def _network():
+	"""(interface, is Wi-Fi, address or "", automatic address) of the connection in use."""
+	try:
+		from Components.Network import iNetwork
+		names = list(iNetwork.getAdapterList() or [])
+
+		def address(name):
+			value = iNetwork.getAdapterAttribute(name, "ip") or []
+			return ".".join(str(x) for x in value) if any(value) else ""
+
+		connected = [n for n in names if address(n)]
+		wired = [n for n in connected if not iNetwork.isWirelessInterface(n)]
+		wifi = [n for n in names if iNetwork.isWirelessInterface(n)]
+		name = (wired or connected or wifi or names or [None])[0]
+		if not name:
+			return None, False, "", True
+		return name, bool(iNetwork.isWirelessInterface(name)), address(name), bool(iNetwork.getAdapterAttribute(name, "dhcp"))
+	except Exception as e:
+		_log("network:", e)
+		return None, False, local_ip() or "", True
+
+
+def _network_short():
+	"""The box's IP address for the menus (their value column is narrow)."""
+	iface, wifi, ip, dhcp = _network()
+	return ip or "not connected"
+
+
+def open_network(session, parent):
+	"""Network & Wi-Fi: see the connection, pick a Wi-Fi network, set a fixed address, test."""
+	def build():
+		iface, wifi, ip, dhcp = _network()
+		if not iface:
+			return [("No network adapter found", "", "info", None)]
+		rows = []
+		if wifi:
+			name = _wifi_name(iface)
+			quality = _wifi_quality(iface)
+			value = name or (u"not set up" if not ip else u"")
+			if quality is not None and ip:
+				value += u"  ·  signal %d%%" % quality
+			rows.append(("Wi-Fi network", value, "wifi", "wifi"))
+		else:
+			rows.append(("Connection", u"cable" if ip else u"not connected - check the cable", "globe", "all"))
+		rows.append(("IP address", u"%s  ·  %s" % (ip or u"none", u"set by your router (automatic)" if dhcp else u"fixed (static)"), "info", "ip"))
+		rows.append(("Test the connection", u"", "refresh", "test"))
+		rows.append(("All network settings", u"", "gear", "all"))
+		return rows
+
+	def select(screen, key):
+		iface, wifi, ip, dhcp = _network()
+		if not iface or not key:
+			return
+
+		def refresh(*answer):
+			screen.refresh()
+
+		if key == "wifi":
+			try:
+				from Plugins.SystemPlugins.WirelessLan.plugin import WlanScan
+			except ImportError:
+				_show(session, "The Wi-Fi settings aren't installed on this box.\n\nUse All network settings instead.", 10)
+				return
+
+			def picked(name=None, *rest):
+				if name:  # set the password (and the address) for the chosen network
+					from Screens.NetworkSetup import AdapterSetup
+					open_with_callback(session, refresh, AdapterSetup, iface, name)
+				else:
+					try:
+						from Plugins.SystemPlugins.WirelessLan.Wlan import iStatus
+						iStatus.stopWlanConsole()
+					except Exception:
+						pass
+					screen.refresh()
+			open_with_callback(session, picked, WlanScan, iface)
+		elif key == "ip":
+			from Screens.NetworkSetup import AdapterSetup
+			open_with_callback(session, refresh, AdapterSetup, iface)
+		elif key == "test":
+			from Screens.NetworkSetup import NetworkAdapterTest
+			open_with_callback(session, refresh, NetworkAdapterTest, iface)
+		elif key == "all":
+			from Screens.NetworkSetup import AdapterSetupConfiguration
+			open_with_callback(session, refresh, AdapterSetupConfiguration, iface)
+
+	parent.open_child("Network & Wi-Fi", build, select, NETWORK_HINT, layout="info")
 
 
 def _uptime_text():
@@ -2455,7 +2635,7 @@ def open_about(session, parent):
 			("Luma TV", "version %s" % installed_version(), "luma", None),
 			("Receiver", u"%s  ·  %s" % (_box_name(), _image_name()), "tv", None),
 			("Satellite tuner", u"%s  ·  Hot Bird 13°E" % _tuner_name(), "globe", None),
-			("Network", _network_text(), "update", None),
+			("Network", _network_text(), "wifi", "network"),
 			("Picture", picture_text(), "buttons", "picture"),
 			("Channels", _channels_text(), "all", None),
 			("Channel logos", logos_summary(), "star", None),
@@ -2479,7 +2659,7 @@ def open_about(session, parent):
 		elif key == "openpli":
 			try:
 				from Screens.About import About
-				session.open(About)
+				open_screen(session, About)
 			except Exception as e:
 				_show(session, "Couldn't open OpenPLi's About screen.\n\n%s" % e, 8)
 
@@ -2516,7 +2696,7 @@ def open_whats_new(session, parent):
 			return
 		text = u"Luma TV %s  ·  %s\n%s\n\n%s" % (entry["version"], _nice_date(entry.get("date")), entry.get("title", ""),
 			u"\n".join(u"•  " + line for line in entry.get("changes", [])))
-		session.open(MessageBox, _n(text), MessageBox.TYPE_INFO)
+		open_screen(session, MessageBox, _n(text), MessageBox.TYPE_INFO)
 
 	parent.open_child("What's new", build, select, "OK  read        EXIT  back", layout="info")
 
@@ -2611,10 +2791,8 @@ def match_tv(session, quiet=False):
 			_log("picture size:", e)
 
 	text = "The picture is now %s to match your TV.\n\nCan you see this clearly? If you don't answer, it goes back in 20 seconds." % label
-	try:
-		session.openWithCallback(answered, MessageBox, text, MessageBox.TYPE_YESNO, timeout=20, default=False, timeout_default=False)
-	except TypeError:
-		session.openWithCallback(answered, MessageBox, text, MessageBox.TYPE_YESNO, timeout=20, default=False)
+	if open_with_callback(session, answered, MessageBox, text, MessageBox.TYPE_YESNO, timeout=20, default=False, timeout_default=False) is None:
+		open_with_callback(session, answered, MessageBox, text, MessageBox.TYPE_YESNO, timeout=20, default=False)  # older images
 
 
 def auto_match_tv(session):
@@ -2684,7 +2862,7 @@ def open_channel_settings(session, parent):
 			try:
 				toggle_paid(session)
 			except Exception as e:
-				session.open(MessageBox, "Couldn't change the channel lists.\n\n%s" % e, MessageBox.TYPE_ERROR)
+				open_screen(session, MessageBox, "Couldn't change the channel lists.\n\n%s" % e, MessageBox.TYPE_ERROR)
 			screen.refresh()
 		elif key == "countries":
 			open_countries(session, parent=screen)
@@ -2732,7 +2910,7 @@ def open_hidden(session, parent):
 				hide_channel(sref, False)
 				screen.refresh()
 
-		session.openWithCallback(answered, MessageBox, _n(u"Show %s in the channel lists again?" % name), MessageBox.TYPE_YESNO)
+		open_with_callback(session, answered, MessageBox, _n(u"Show %s in the channel lists again?" % name), MessageBox.TYPE_YESNO)
 
 	parent.open_child("Hidden channels", build, select, "OK  show again        EXIT  back")
 
@@ -2812,11 +2990,14 @@ def start_picon_copy(session):
 
 	def found(boxes):
 		_close_info(session)
+		later(0.3, show_boxes, boxes)  # enigma2 can't open a screen in the same moment one closes
+
+	def show_boxes(boxes):
 		if not boxes:
 			_show(session, "No other box found on the network.\n\nCheck the other box is switched on and connected, then try again.", 15)
 			return
 		choices = [("%s  (%s)" % (model, host), host) for host, model in boxes]
-		session.openWithCallback(lambda choice: choice and copy_from(choice[1]), ChoiceBox, title="Copy channel logos from which box?", list=choices)
+		open_with_callback(session, lambda choice: choice and copy_from(choice[1]), ChoiceBox, title="Copy channel logos from which box?", list=choices)
 
 	def copy_from(host):
 		_show(session, "Copying channel logos from %s. This can take a few minutes..." % host, 10)
@@ -2862,6 +3043,192 @@ def _snoozed_until():
 		return 0
 
 
+# ---------------------------------------------------------------- the update screen
+
+def github_job(manifest):
+	"""Update from GitHub, in a worker thread."""
+	def job(report, finished):
+		d = threads.deferToThread(apply_update, manifest, report)
+		d.addCallbacks(lambda result: finished(None), lambda failure: finished(failure.getErrorMessage() or "unknown error"))
+	return job
+
+
+def usb_job(path):
+	"""Install a package from a USB stick with opkg. opkg doesn't say how far it has got, so the
+	bar creeps up while it works and fills when it's done."""
+	keep = {}
+
+	def job(report, finished):
+		state = {"percent": 5, "over": False}
+
+		def creep():
+			if state["over"]:
+				return
+			state["percent"] = min(90, state["percent"] + 6)
+			report("install", state["percent"], 100)
+			later(0.5, creep)
+
+		def ended(result, retval, extra_args=None):
+			state["over"] = True
+			if not isinstance(result, str):
+				result = (result or b"").decode("utf-8", "replace")
+			if retval == 0:
+				report("install", 100, 100)
+				finished(None)
+			else:
+				finished((result or "opkg stopped with error %s" % retval)[-400:])
+
+		report("install", 5, 100)
+		keep["console"] = Console()
+		keep["console"].ePopen("opkg install --force-reinstall --force-downgrade %s" % shell_quote(path), ended)
+		later(0.5, creep)
+	return job
+
+
+class UpdateScreen(Screen):
+	"""An update from start to finish: downloading, then installing, each with a progress bar,
+	then a question about restarting. It stays on screen until the update is done."""
+	skin = """
+	<screen name="LumaUpdate" position="fill" flags="wfNoBorder" backgroundColor="#000A0F1C">
+		<widget source="title" render="Label" position="260,226" size="1400,70" font="Regular;52" halign="center" valign="center" foregroundColor="#00F2F5FA" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="percent" render="Label" position="260,310" size="1400,160" font="Regular;130" halign="center" valign="center" foregroundColor="#00F2F5FA" backgroundColor="#000A0F1C" transparent="1"/>
+		<eLabel position="360,496" size="1200,24" backgroundColor="#0026324E"/>
+		<widget source="progress" render="Progress" position="360,496" size="1200,24" foregroundColor="#003D7BFF" backgroundColor="#0026324E" borderWidth="0" zPosition="1"/>
+		<widget source="stage" render="Label" position="260,552" size="1400,56" font="Regular;40" halign="center" valign="center" foregroundColor="#00F2F5FA" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="detail" render="Label" position="260,616" size="1400,100" font="Regular;34" halign="center" valign="top" foregroundColor="#008DB8FF" backgroundColor="#000A0F1C" transparent="1"/>
+		<widget source="hint" render="Label" position="260,880" size="1400,96" font="Regular;28" halign="center" valign="center" foregroundColor="#00A3AEC2" backgroundColor="#000A0F1C" transparent="1"/>
+	</screen>"""
+	TICK = 0.1  # seconds between redraws
+	STEP = 4.0  # the bar moves at most this many % a tick, so even a quick update can be followed
+	HOLD = 0.6  # seconds a finished stage stays at 100% before the next one starts
+	NAMES = {"download": "Downloading", "install": "Installing"}
+
+	def __init__(self, session, version, job, stages=("download", "install"), source=""):
+		Screen.__init__(self, session)
+		self.skinName = ["LumaUpdate"]
+		self.version = version
+		self.job = job
+		self.stages = list(stages)
+		self.stage = self.stages[0]
+		self.source = source
+		self.state = (self.stage, 0, 0)  # written by the job (possibly from a worker thread)
+		self.result = None  # "ok", or what went wrong
+		self.shown = 0.0
+		self.held = 0.0
+		self.over = False
+		self.asking = False
+		self["title"] = StaticText(_n(u"Updating Luma TV to %s" % version))
+		self["percent"] = StaticText("0%")
+		self["progress"] = Progress(value=0, range=100)
+		self["stage"] = StaticText("Getting ready...")
+		self["detail"] = StaticText(_n(source))
+		self["hint"] = StaticText("Please don't switch the box off. This takes under a minute.")
+		self["actions"] = ActionMap(["OkCancelActions"], {"ok": self.ok, "cancel": self.cancel}, -1)
+		later(0.3, self.start)
+
+	def start(self):
+		try:
+			self.job(self.report, self.finished)
+		except Exception as e:
+			self.finished(str(e))
+		self.tick()
+
+	def report(self, stage, done, total):
+		self.state = (stage, done, total)  # a single assignment: safe from a worker thread
+
+	def finished(self, error):
+		self.result = "ok" if error is None else (error or "unknown error")
+
+	def tick(self):
+		if self.over:
+			return
+		try:
+			if self.result not in (None, "ok"):
+				self.failed(self.result)
+				return
+			stage, done, total = self.state
+			here = self.stages.index(self.stage)
+			there = self.stages.index(stage) if stage in self.stages else here
+			if there > here or self.result == "ok":
+				target = 100.0  # the stage on screen has finished: fill it up
+			elif total:
+				target = 100.0 * done / total
+			else:
+				target = 0.0
+			self.shown = min(target, self.shown + self.STEP) if self.shown < target else self.shown
+			self.draw(done if there == here else total, total)
+			if self.shown >= 100.0:
+				self.held += self.TICK
+				if self.held >= self.HOLD:
+					if here + 1 < len(self.stages):
+						self.stage, self.shown, self.held = self.stages[here + 1], 0.0, 0.0
+					elif self.result == "ok":
+						self.done()
+						return
+		except Exception as e:
+			_log("update screen:", e)
+		later(self.TICK, self.tick)
+
+	def draw(self, done, total):
+		percent = int(self.shown)
+		self["stage"].text = self.NAMES.get(self.stage, "Working") + "..."
+		self["percent"].text = "%d%%" % percent
+		self["progress"].value = percent
+		if self.source:
+			self["detail"].text = _n(self.source)
+		elif total:
+			self["detail"].text = "%d of %d files" % (min(done, total) if percent < 100 else total, total)
+
+	def done(self):
+		self.over = True
+		_log("updated to", self.version)
+		self["stage"].text = _n(u"Luma TV %s is installed" % self.version)
+		self["percent"].text = "100%"
+		self["progress"].value = 100
+		self["detail"].text = ""
+		self["hint"].text = "OK  restart now        EXIT  later"
+		self.ask()
+
+	def ask(self):
+		self.asking = True
+		open_with_callback(self.session, self.answered, MessageBox,
+			_n(u"Luma TV %s is installed.\n\nRestart the TV interface now to start using it? It takes about 20 seconds." % self.version),
+			MessageBox.TYPE_YESNO, list=[("Restart now", True), ("Later", False)])
+
+	def answered(self, restart):
+		self.asking = False
+		if restart:
+			from Screens.Standby import TryQuitMainloop
+			open_screen(self.session, TryQuitMainloop, 3)
+		else:
+			self.close()
+			later(0.3, _show, self.session, u"Luma TV %s starts the next time the box restarts." % self.version, 6)
+
+	def failed(self, message):
+		self.over = True
+		_log("update failed:", message)
+		stage = self.state[0]
+		self["stage"].text = "The update didn't finish"
+		self["percent"].text = ""
+		self["detail"].text = _n(_u(message)[:160])
+		if stage == "download":
+			self["hint"].text = "Nothing on the box was changed. Try again later from Luma TV settings > Updates.\nOK or EXIT closes this."
+		else:
+			self["hint"].text = "Try the update again from Luma TV settings > Updates.\nOK or EXIT closes this."
+
+	def ok(self):
+		if self.over and self.result == "ok" and not self.asking:
+			self.answered(True)
+		elif self.over and self.result != "ok":
+			self.close()
+
+	def cancel(self):
+		if self.over and self.result == "ok" and not self.asking:
+			self.answered(False)
+		elif self.over and self.result != "ok":
+			self.close()
+
+
 class Updater(object):
 	def __init__(self, session):
 		self.session = session
@@ -2899,7 +3266,7 @@ class Updater(object):
 		_log("update check: GitHub has %s, the box has %s" % (remote, local))
 		if not is_newer(remote, local):
 			if not silent:
-				self.session.open(MessageBox, "%s is up to date (version %s)." % (NAME, local), MessageBox.TYPE_INFO, timeout=8)
+				open_screen(self.session, MessageBox, "%s is up to date (version %s)." % (NAME, local), MessageBox.TYPE_INFO, timeout=8)
 			else:
 				_ask_check(self.session)
 			return
@@ -2933,10 +3300,8 @@ class Updater(object):
 		notes = manifest.get("notes", "")
 		text = "%s %s is available. You have %s.%s\n\nUpdate now?" % (NAME, manifest["version"], local, ("\n\n" + notes) if notes else "")
 		choices = [("Update now", "update"), ("Not now", "later"), ("Skip this version", "skip")]
-		try:
-			self.session.openWithCallback(lambda answer: self.answered(answer, manifest), MessageBox, _n(text), MessageBox.TYPE_YESNO, list=choices)
-		except Exception as e:  # a screen was closing at that moment: try again shortly
-			_log("update question postponed:", e)
+		if open_with_callback(self.session, lambda answer: self.answered(answer, manifest), MessageBox, _n(text), MessageBox.TYPE_YESNO, list=choices) is None:
+			_log("update question postponed")  # a screen was closing at that moment: try again shortly
 			self.asking = False
 			self.waiting = True
 			later(10, self.offer_when_watching, manifest)
@@ -2944,10 +3309,7 @@ class Updater(object):
 	def answered(self, answer, manifest):
 		self.asking = False
 		if answer == "update":
-			self.session.open(MessageBox, "Downloading %s %s..." % (NAME, manifest["version"]), MessageBox.TYPE_INFO, timeout=3)
-			d = threads.deferToThread(apply_update, manifest)
-			d.addCallback(self.updated)
-			d.addErrback(self.update_failed)
+			open_screen(self.session, UpdateScreen, manifest["version"], github_job(manifest))
 			return
 		if answer == "skip":
 			config.plugins.lumatv.skipped.value = manifest["version"]
@@ -2957,15 +3319,11 @@ class Updater(object):
 			_save(config.plugins.lumatv.snooze)
 		_ask_check(self.session)
 
-	def updated(self, manifest):
-		_log("updated to", manifest["version"])
-		self.ask_restart("%s updated to %s." % (NAME, manifest["version"]))
-
 	def failed(self, message, silent, reason="menu"):
 		self.busy = False
 		_log("update check failed (%s): %s" % (reason, message))
 		if not silent:
-			self.session.open(MessageBox, "Couldn't reach GitHub.\n\nCheck the box is connected to the internet (Menu > Setup > Network), then try again.\n\n%s" % message, MessageBox.TYPE_ERROR, timeout=20)
+			open_screen(self.session, MessageBox, "Couldn't reach GitHub.\n\nCheck the box is connected to the internet (Menu > Setup > Network), then try again.\n\n%s" % message, MessageBox.TYPE_ERROR, timeout=20)
 			return
 		if self.failures == 0:
 			_ask_check(self.session)  # the channel check doesn't need the internet
@@ -2980,45 +3338,23 @@ class Updater(object):
 			return  # checked again when the box is switched on
 		self.check(silent=True, reason="retry")
 
-	def update_failed(self, failure):
-		_log("update failed:", failure.getErrorMessage())
-		self.session.open(MessageBox, "The update didn't finish.\n\n%s" % failure.getErrorMessage(), MessageBox.TYPE_ERROR)
-
 	# USB -----------------------------------------------------------------
 	def usb(self):
 		packages = find_usb_packages()
 		if not packages:
-			self.session.open(MessageBox, "No Luma TV package found on a USB stick.\n\nCopy the .ipk file (its name contains \"lumatv\") onto the stick, plug it into the box and try again.", MessageBox.TYPE_INFO)
+			open_screen(self.session, MessageBox, "No Luma TV package found on a USB stick.\n\nCopy the .ipk file (its name contains \"lumatv\") onto the stick, plug it into the box and try again.", MessageBox.TYPE_INFO)
 		elif len(packages) == 1:
 			self.confirm_usb(packages[0])
 		else:
 			choices = [("%s (version %s)" % (os.path.basename(p), package_version(p)), p) for p in packages]
-			self.session.openWithCallback(lambda choice: choice and self.confirm_usb(choice[1]), ChoiceBox, title="Which Luma TV package?", list=choices)
+			open_with_callback(self.session, lambda choice: choice and self.confirm_usb(choice[1]), ChoiceBox, title="Which Luma TV package?", list=choices)
 
 	def confirm_usb(self, path):
 		text = "Install %s %s from the USB stick?\n\nYou have %s." % (NAME, package_version(path), installed_version())
-		self.session.openWithCallback(lambda yes: yes and self.install_usb(path), MessageBox, text, MessageBox.TYPE_YESNO)
+		open_with_callback(self.session, lambda yes: yes and self.install_usb(path), MessageBox, text, MessageBox.TYPE_YESNO)
 
 	def install_usb(self, path):
-		self.console = Console()
-		self.console.ePopen("opkg install --force-reinstall --force-downgrade %s" % shell_quote(path), self.usb_done)
-
-	def usb_done(self, result, retval, extra_args=None):
-		if not isinstance(result, str):
-			result = (result or b"").decode("utf-8", "replace")
-		if retval == 0:
-			self.ask_restart("%s %s installed from the USB stick." % (NAME, installed_version()))
-		else:
-			self.session.open(MessageBox, "The USB install failed.\n\n%s" % (result or "")[-600:], MessageBox.TYPE_ERROR)
-
-	# shared --------------------------------------------------------------
-	def ask_restart(self, text):
-		self.session.openWithCallback(self.restart, MessageBox, text + "\n\nRestart the TV interface now so the changes show?", MessageBox.TYPE_YESNO)
-
-	def restart(self, yes):
-		if yes:
-			from Screens.Standby import TryQuitMainloop
-			self.session.open(TryQuitMainloop, 3)
+		open_screen(self.session, UpdateScreen, package_version(path), usb_job(path), ("install",), "from the USB stick")
 
 
 _updater = None
@@ -3146,10 +3482,11 @@ def _patch_guide_button():
 		def guide(self):
 			if config.plugins.lumatv.guide_button.value:
 				try:
-					open_guide(self.session)
-					return
+					if open_guide(self.session) is not None:
+						return
 				except Exception as e:
-					_log("guide failed, using OpenPLi's:", e)
+					_log("guide failed:", e)
+				_log("using OpenPLi's guide instead")
 			original(self)
 		return guide
 
