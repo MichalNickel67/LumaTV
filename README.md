@@ -11,25 +11,32 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - After installing, the box offers to switch to the Luma TV look (or: **Menu > Setup > System > GUI settings > Skin > LumaTV**).
 
 ## Menus
-- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Hide this channel, Luma TV settings, Network & Wi-Fi,
+- **MENU** opens the Luma TV Home menu: Channels, TV guide, Recordings, Luma TV settings, Network & Wi-Fi,
   Fit to screen, All settings, Standby / restart. Press MENU again for the full OpenPLi menu.
 - **GUIDE** opens the Luma TV guide (it can be switched back to OpenPLi's in Luma TV settings > Screen and look).
 - **Channel list**: Red Countries, Green the categories of the country you're in, Yellow show/hide paid channels,
   Blue Favourites. **P+ / P-** jump to the next or previous country. The top of the list shows the country's flag
-  and name (and the category), not OpenPLi's "User bouquets/../All channels" path.
+  and name (and the category), not OpenPLi's "User bouquets/../All channels" path. **MENU** on a channel: Hide this
+  channel, or OpenPLi's own channel options.
 - **Luma TV settings**: Channels, Screen and look, Network & Wi-Fi, Updates, What's new and About this box.
 
 ## Network & Wi-Fi
-- Home menu (or Luma TV settings) > **Network & Wi-Fi** shows the Wi-Fi network, its signal and the box's IP address.
-- **Wi-Fi network**: pick another network from a scan, then type its password with the remote.
-- **IP address**: OpenPLi's adapter settings. For a fixed (static) IP, set Use DHCP to No and fill in the address,
-  netmask, gateway and DNS.
-- **Wi-Fi and IP settings** use plain names (Wi-Fi password, Subnet mask, Router address) in the Luma TV look.
+- Home menu (or Luma TV settings) > **Network & Wi-Fi**: Wi-Fi network, IP address, Test the connection, Box name on the
+  network, Advanced settings.
+- **Wi-Fi network** lists the networks in range (strongest first, the one in use on top). Pick one, type its password
+  (8 to 63 characters) and the box saves it the way OpenPLi does, restarts the Wi-Fi and checks it really got in
+  (wpa_supplicant says COMPLETED and the adapter has an address) before it says **Connected**. If it can't connect it
+  offers the password again or **Go back to** the network it had (its settings file is put back exactly as it was).
+  The network name is never typed by hand. The password never goes in the log.
+- **IP address** is only shown. **Advanced settings** is OpenPLi's adapter form for a fixed IP and DNS, without the Wi-Fi
+  rows (and without "Use interface" while the connection is on), with plain names (Subnet mask, Router address).
+- **Box name on the network** changes the hostname (`/etc/hostname`, `/etc/hosts`, avahi's name.local).
+- Yes/no settings use Luma TV's on/off switches (`skin/menu/switch_on.png`, `switch_off.png`; `tools/make_switches.py`).
 - **Fixed (static) IP:** switching off *Get the IP address automatically* keeps the address, subnet mask and router that
   work now and fills in the DNS servers (the router, then 8.8.8.8), so nothing else needs typing. If a fixed IP ever has
   no DNS servers, Luma TV puts them in at start-up and before looking for updates (`ensure_dns()`).
 - **Test the connection** checks the Wi-Fi, the address, name lookups, GitHub and OpenPLi's update server, and marks
-  each one OK, slow or failing. **More network settings (OpenPLi)** opens OpenPLi's own network menu.
+  each one OK, slow or failing.
 
 ## TV guide
 - One row per channel: logo, what's on now with a progress bar and the time left, and what's next. The details of the
@@ -46,8 +53,9 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - **While you watch**, a channel that has changed is noticed within a few seconds of switching to it: a "free" channel
   that has become paid (some are only free for a while) or shows nothing leaves the lists, a paid one that has become
   free joins them.
-- **Hide this channel** (Home menu, for the channel you're watching) hides any channel by hand.
-  **Luma TV settings > Channels > Hidden channels** brings them back.
+- **Hide this channel**: MENU on a channel in the channel list. The question says where to get it back:
+  **Luma TV settings > Channels > Hidden channels** (one at a time, or Show all again). A new channel check keeps them hidden
+  and says how many there are.
 - **Countries** are one list: Polska and English first, then the rest of Europe, then the rest of the world, each with
   its flag. Countries with up to 12 channels open straight to their channels; bigger ones have categories. They're built
   from the free channels with the rules in `plugin/countries.json` (hand-checked overrides, then a language or country

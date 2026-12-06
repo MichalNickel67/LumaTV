@@ -1,5 +1,17 @@
 [
  {
+  "version": "1.4.6",
+  "date": "2026-12-06",
+  "title": "Simpler Wi-Fi, and hiding channels from the channel list",
+  "changes": [
+   "Network & Wi-Fi > Wi-Fi network: pick your network from the list, type its password, and the box connects, checks it worked and says Connected. If it can't connect, type the password again or go straight back to the network you had.",
+   "The Wi-Fi name isn't typed by hand any more (a typo would cut the box off): it's always picked from the list.",
+   "IP address is just shown. Advanced settings has the fixed IP address and DNS. More network settings (OpenPLi) is gone: its one useful part, the box's name on the network, is now in Network & Wi-Fi.",
+   "Hide a channel with MENU on it in the channel list. The question says where to get it back (Luma TV settings > Channels > Hidden channels), and that list can show them all again at once. Hide this channel has left the Home menu.",
+   "Modern on/off switches in the settings screens."
+  ]
+ },
+ {
   "version": "1.4.5",
   "date": "2026-12-06",
   "title": "Flags at the top of the channel list",

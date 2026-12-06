@@ -15,6 +15,7 @@ PLUG = os.path.join(PKG, "data/usr/lib/enigma2/python/Plugins/Extensions/LumaTV"
 subprocess.check_call([sys.executable, "tools/make_bootlogo.py", VERSION], cwd=BUILD, stdout=subprocess.DEVNULL)  # version in the corner
 subprocess.check_call([sys.executable, "tools/build_nova.py"], cwd=BUILD, stdout=subprocess.DEVNULL)
 subprocess.check_call([sys.executable, "tools/build_nova.py", "--skyq"], cwd=BUILD, stdout=subprocess.DEVNULL)
+subprocess.check_call([sys.executable, "tools/make_switches.py", NOVA], cwd=BUILD, stdout=subprocess.DEVNULL)  # on/off switches
 
 shutil.rmtree(PKG, ignore_errors=True)
 shutil.copytree(NOVA, SKIN)

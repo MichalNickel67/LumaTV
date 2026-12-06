@@ -1787,6 +1787,9 @@ class ChannelCheck(Screen):
 		free = sum(1 for r in self.results.values() if r.get("s") == "free")
 		if complete:
 			text = "All %d channels checked.\n\n%d play for free and are sorted into countries. Paid channels and channels that don't work are hidden." % (self.total, free)
+			mine = len(user_hidden())
+			if mine:
+				text += "\n\n%d channel%s you hid yourself stay%s hidden: Luma TV settings > Channels > Hidden channels." % (mine, "s" if mine != 1 else "", "" if mine != 1 else "s")
 			if config.plugins.lumatv.logos_auto.value:
 				text += "\n\nChannel logos are being added now. You can carry on watching."
 			return text
@@ -2174,13 +2177,13 @@ def ask_hide_channel(session, sref, done=None):
 	def answered(yes):
 		if yes:
 			hide_channel(sref)
-			note = lambda: _show(session, u"%s is hidden.\n\nYou can bring it back in Luma TV settings > Channels > Hidden channels." % name, 6)
+			note = lambda: _show(session, u"%s is hidden.\n\nTo bring it back: Luma TV settings > Channels > Hidden channels." % name, 8)
 			if done:
 				done(note)
 			else:
 				note()
 
-	open_with_callback(session, _safe(answered), MessageBox, _n(u"Hide %s?\n\nIt won't be in any channel list." % name), MessageBox.TYPE_YESNO)
+	open_with_callback(session, _safe(answered), MessageBox, _n(u"Hide %s?\n\nIt won't be in any channel list. You can bring it back any time in Luma TV settings > Channels > Hidden channels." % name), MessageBox.TYPE_YESNO)
 
 
 def open_home(session, all_settings):
@@ -2190,9 +2193,6 @@ def open_home(session, all_settings):
 			("TV guide", "", "guide", "guide"),
 			("Recordings", "", "rec", "recordings"),
 		]
-		sref = playing_sref(session)
-		if sref:
-			rows.append(("Hide this channel", _service_name(sref), "lock", ("hide", sref)))
 		rows += [
 			("Luma TV settings", "", "luma", "luma"),
 			("Network & Wi-Fi", _network_short(), "wifi", "network"),
@@ -2228,7 +2228,7 @@ def open_home(session, all_settings):
 
 # ---------------------------------------------------------------- TV guide
 
-NETWORK_HINT = "OK  change        EXIT  back        For a fixed IP: open IP address, set Use DHCP to No"
+NETWORK_HINT = "OK  select        EXIT  back"
 GUIDE_HINT = u"OK  watch        LEFT / RIGHT  earlier / later        INFO  more        EXIT  back"
 _guide_picons = {}
 
@@ -2667,24 +2667,28 @@ def _network_short():
 
 
 def open_network(session, parent):
-	"""Network & Wi-Fi: see the connection, pick a Wi-Fi network, set a fixed address, test."""
+	"""Network & Wi-Fi: the Wi-Fi network (pick one, type the password, connected), the box's address,
+	a connection test, the box's name on the network, and advanced settings (fixed IP, DNS)."""
 	def build():
 		iface, wifi, ip, dhcp = _network()
 		if not iface:
 			return [("No network adapter found", "", "info", None)]
 		rows = []
 		if wifi:
-			name = _wifi_name(iface)
-			quality = _wifi_quality(iface)
-			value = name or (u"not set up" if not ip else u"")
-			if quality is not None and ip:
-				value += u"  ·  signal %d%%" % quality
+			if ip:
+				value = _wifi_name(iface) or u"connected"
+				quality = _wifi_quality(iface)
+				if quality is not None:
+					value += u"  ·  signal %d%%" % quality
+			else:
+				value = u"not connected - press OK to choose one"
 			rows.append(("Wi-Fi network", value, "wifi", "wifi"))
 		else:
-			rows.append(("Connection", u"cable" if ip else u"not connected - check the cable", "globe", "all"))
-		rows.append(("IP address", u"%s  ·  %s" % (ip or u"none", u"set by your router (automatic)" if dhcp else u"fixed (static)"), "info", "ip"))
+			rows.append(("Connection", u"cable" if ip else u"not connected - check the cable", "globe", None))
+		rows.append(("IP address", (u"%s  ·  %s" % (ip, u"automatic" if dhcp else u"fixed")) if ip else u"none", "info", "ip"))
 		rows.append(("Test the connection", u"", "refresh", "test"))
-		rows.append(("More network settings (OpenPLi)", u"", "gear", "all"))
+		rows.append(("Box name on the network", network_name(), "tv", "name"))
+		rows.append(("Advanced settings", u"fixed IP address, DNS", "gear", "advanced"))
 		return rows
 
 	def select(screen, key):
@@ -2701,33 +2705,507 @@ def open_network(session, parent):
 
 		if key == "wifi":
 			try:
-				from Plugins.SystemPlugins.WirelessLan.plugin import WlanScan
+				from Plugins.SystemPlugins.WirelessLan.Wlan import iWlan  # noqa: F401 - only checking it's there
 			except ImportError:
-				_show(session, "The Wi-Fi settings aren't installed on this box.\n\nUse All network settings instead.", 10)
+				_show(session, "The Wi-Fi part of OpenPLi isn't installed on this box.", 10)
 				return
-
-			def picked(name=None, *rest):
-				if name:  # set the password (and the address) for the chosen network
-					from Screens.NetworkSetup import AdapterSetup
-					open_with_callback(session, changed, AdapterSetup, iface, name)
-				else:
-					try:
-						from Plugins.SystemPlugins.WirelessLan.Wlan import iStatus
-						iStatus.stopWlanConsole()
-					except Exception:
-						pass
-					screen.refresh()
-			open_with_callback(session, picked, WlanScan, iface)
+			open_with_callback(session, refresh, WifiNetworks, iface)
 		elif key == "ip":
-			from Screens.NetworkSetup import AdapterSetup
-			open_with_callback(session, changed, AdapterSetup, iface)
+			if not ip:
+				_show(session, u"The box has no address: it isn't connected to your network.", 8)
+			elif dhcp:
+				_show(session, u"The box's address is %s.\n\nYour router gives it to the box automatically. To fix it, use Advanced settings." % ip, 10)
+			else:
+				_show(session, u"The box's address is %s. It's a fixed address.\n\nTo change it, use Advanced settings." % ip, 10)
 		elif key == "test":
 			open_with_callback(session, refresh, ConnectionTest)
-		elif key == "all":
-			from Screens.NetworkSetup import AdapterSetupConfiguration
-			open_with_callback(session, changed, AdapterSetupConfiguration, iface)
+		elif key == "name":
+			rename_box(session, screen)
+		elif key == "advanced":
+			from Screens.NetworkSetup import AdapterSetup
+			open_with_callback(session, changed, AdapterSetup, iface)
 
 	parent.open_child("Network & Wi-Fi", build, select, NETWORK_HINT, layout="info")
+
+
+# ---------------------------------------------------------------- the box's name on the network
+
+HOSTNAME_FILE = "/etc/hostname"
+HOSTS_FILE = "/etc/hosts"
+_consoles = []  # console commands still running (a console that's thrown away stops its command)
+
+
+def _shell(command, callback=None):
+	"""Run a shell command without making the box wait; callback(output, exit code) afterwards."""
+	console = Console()
+	_consoles.append(console)
+
+	def done(output, code, extra=None):
+		if console in _consoles:
+			_consoles.remove(console)
+		if callback:
+			callback(output, code)
+
+	console.ePopen(command, done)
+
+
+def network_name():
+	"""The box's name on the network (its hostname)."""
+	return _u(_read_first((HOSTNAME_FILE,)) or socket.gethostname() or u"").strip()
+
+
+def valid_network_name(text):
+	"""A hostname from what was typed (letters, numbers, hyphens), or None."""
+	name = _u(text or u"").strip().lower().replace(u" ", u"-")
+	return name if re.match(u"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$", name) else None
+
+
+def set_network_name(name):
+	"""Rename the box on the network: /etc/hostname, /etc/hosts, the running system and its
+	name.local address (avahi)."""
+	old = network_name()
+	_write_bytes(HOSTNAME_FILE, _b(name + u"\n"))
+	try:
+		with open(HOSTS_FILE) as f:
+			hosts = f.read()
+		if old and old != name:
+			changed = re.sub(r"(?m)(?<=\s)%s(?=\s|$)" % re.escape(old), name, hosts)
+			if changed != hosts:
+				_write_bytes(HOSTS_FILE, _b(changed))
+	except (IOError, OSError) as e:
+		_log("hosts file:", e)
+	_shell("hostname %s" % name)
+	if os.path.exists("/etc/init.d/avahi-daemon"):
+		_shell("/etc/init.d/avahi-daemon restart")
+	_log("box renamed on the network: %s -> %s" % (old, name))
+
+
+def rename_box(session, screen, typed_before=None):
+	from Screens.VirtualKeyBoard import VirtualKeyBoard
+	current = network_name()
+
+	def typed(value=None):
+		if value is None:
+			return
+		name = valid_network_name(value)
+		if not name:
+			open_with_callback(session, lambda *answer: rename_box(session, screen, value), MessageBox,
+				_n(u"Use letters, numbers and hyphens (-) only, like lounge-tv. Up to 63 characters."), MessageBox.TYPE_ERROR, timeout=10)
+			return
+		if name == current:
+			return
+		try:
+			set_network_name(name)
+		except Exception as e:
+			_show(session, u"Couldn't rename the box.\n\n%s" % e, 10, MessageBox.TYPE_ERROR)
+			return
+		screen.refresh()
+		_show(session, u"The box is now called %s on your network.\n\nIts web page: http://%s.local" % (name, name), 10)
+
+	open_with_callback(session, typed, VirtualKeyBoard, title=_n(u"Box name on the network (letters, numbers and -)"),
+		text=_n(current if typed_before is None else typed_before))
+
+
+# ---------------------------------------------------------------- Wi-Fi: pick a network, type the password, connected
+
+WIFI_WAIT = 45  # seconds the box gets to join a Wi-Fi network and get an address
+SIOCGIFADDR = 0x8915
+
+
+def _signal_word(percent):
+	if percent is None:
+		return u""
+	if percent >= 70:
+		return u"strong signal"
+	if percent >= 45:
+		return u"good signal"
+	if percent >= 25:
+		return u"fair signal"
+	return u"weak signal"
+
+
+def _quality_percent(text):
+	"""'56/70' or '80/100' from a Wi-Fi scan, as %."""
+	try:
+		have, best = [float(x) for x in str(text).split("/")[:2]]
+		return int(max(0, min(100, 100 * have / best))) if best else None
+	except (ValueError, TypeError):
+		return None
+
+
+def scan_wifi(iface):
+	"""[{"name", "secured", "signal"}] of the Wi-Fi networks in range, strongest first, one per name
+	(hidden networks left out). Can run in a worker thread while the adapter is up."""
+	from Plugins.SystemPlugins.WirelessLan.Wlan import iWlan
+	iWlan.setInterface(iface)
+	best = {}
+	for ap in (iWlan.getNetworkList() or {}).values():
+		name = _u(ap.get("essid") or u"").strip()
+		if not name:
+			continue
+		percent = _quality_percent(ap.get("quality"))
+		if name not in best or (percent or 0) > (best[name]["signal"] or 0):
+			best[name] = {"name": name, "secured": ap.get("encrypted") is not False, "signal": percent}
+	return sorted(best.values(), key=lambda n: (-(n["signal"] or 0), n["name"].lower()))
+
+
+def wifi_config_file(iface):
+	try:
+		from Plugins.SystemPlugins.WirelessLan.Wlan import getWlanConfigName
+		return getWlanConfigName(iface)
+	except ImportError:
+		return "/etc/wpa_supplicant.%s.conf" % iface
+
+
+def write_wifi_config(iface, name, password):
+	"""Save the network and password the way OpenPLi's own Wi-Fi settings do (so they read them back
+	the same), and make sure the network setup starts Wi-Fi on this adapter."""
+	from Plugins.SystemPlugins.WirelessLan.Wlan import wpaSupplicant
+	from Components.Network import iNetwork
+	wlan = config.plugins.wlan
+	wlan.essid.value = name
+	wlan.hiddenessid.value = False
+	wlan.wepkeytype.value = "ASCII"
+	if password:
+		wlan.encryption.value = "WPA/WPA2"
+		if wlan.encryption.value != "WPA/WPA2":  # some adapters only offer WPA2
+			wlan.encryption.value = "WPA2"
+	else:
+		wlan.encryption.value = "Unencrypted"
+	wlan.psk.value = password or ""
+	wpaSupplicant().writeConfig(iface)
+	iNetwork.setAdapterAttribute(iface, "up", True)
+	try:
+		from Plugins.SystemPlugins.WirelessLan.plugin import configStrings
+		iNetwork.setAdapterAttribute(iface, "configStrings", configStrings(iface))
+	except Exception as e:
+		_log("Wi-Fi start-up lines:", e)
+	iNetwork.writeNetworkConfig()
+
+
+def restart_adapter(iface, callback):
+	"""Switch the adapter off and on again (OpenPLi's ifdown / ifup), then callback()."""
+	from Components.Network import iNetwork
+
+	def up(*args):
+		iNetwork.activateInterface(iface, lambda *a: callback())
+
+	iNetwork.deactivateInterface(iface, up)
+
+
+def iface_ip(iface):
+	"""The adapter's IPv4 address right now, or ""."""
+	import fcntl
+	import struct
+	s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+	try:
+		packed = fcntl.ioctl(s.fileno(), SIOCGIFADDR, struct.pack("256s", _b(iface[:15])))
+		return socket.inet_ntoa(packed[20:24])
+	except (IOError, OSError):
+		return ""
+	finally:
+		s.close()
+
+
+def wifi_status(iface, callback):
+	"""callback(state, network name) from wpa_supplicant; state is COMPLETED once the box is in."""
+	def done(output, code):
+		state = name = u""
+		for line in _u(output or u"").splitlines():
+			key, sep, value = line.partition(u"=")
+			if key == u"wpa_state":
+				state = value.strip()
+			elif key == u"ssid":
+				name = value.strip()
+		callback(state, name)
+
+	_shell("wpa_cli -i %s status" % iface, done)
+
+
+class WifiConnect(Screen):
+	"""Joins a Wi-Fi network and checks the box really got in: "Connecting to ...", then
+	"Connected" (or "Couldn't connect"). Closes with "ok" or "failed"."""
+	STAGES = {
+		u"SCANNING": u"Looking for %s...",
+		u"ASSOCIATING": u"Connecting to %s...",
+		u"ASSOCIATED": u"Connecting to %s...",
+		u"AUTHENTICATING": u"Connecting to %s...",
+		u"4WAY_HANDSHAKE": u"Checking the password...",
+		u"GROUP_HANDSHAKE": u"Checking the password...",
+		u"COMPLETED": u"Getting an address from the router...",
+	}
+
+	def __init__(self, session, iface, name, write):
+		Screen.__init__(self, session)
+		self.skinName = ["LumaUpdate"]
+		self.iface = iface
+		self.name = name
+		self.write = write  # saves the settings for this network
+		self.started = 0.0
+		self.next_check = 0.0
+		self.restarted = False
+		self.checking = False
+		self.over = False
+		self.result = None
+		self["title"] = StaticText(_n(u"Connecting to %s" % name))
+		self["percent"] = StaticText(u"")
+		self["progress"] = Progress(value=0, range=100)
+		self["stage"] = StaticText(u"Saving the Wi-Fi settings...")
+		self["detail"] = StaticText(u"")
+		self["hint"] = StaticText(u"Please wait - this can take up to %d seconds." % WIFI_WAIT)
+		self["actions"] = ActionMap(["OkCancelActions"], {"ok": self.ok, "cancel": self.cancel}, -1)
+		later(0.3, self.start)
+
+	def start(self):
+		try:
+			self.write()
+		except Exception as e:
+			_log("Wi-Fi: couldn't save the settings:", e)
+			self.failed(u"Couldn't save the Wi-Fi settings.")
+			return
+		_log("Wi-Fi: connecting to", self.name)  # never the password
+		self.started = time.time()
+		self.next_check = self.started + 3
+		self["stage"].text = _n(u"Connecting to %s..." % self.name)
+		try:
+			restart_adapter(self.iface, self.adapter_up)
+		except Exception as e:
+			_log("Wi-Fi: couldn't restart the adapter:", e)
+			self.failed()
+			return
+		self.tick()
+
+	def adapter_up(self):
+		self.restarted = True
+		self.next_check = 0.0  # look straight away
+
+	def tick(self):
+		if self.over:
+			return
+		try:
+			elapsed = time.time() - self.started
+			percent = min(95, int(100 * elapsed / WIFI_WAIT))
+			self["progress"].value = percent
+			self["percent"].text = "%d%%" % percent
+			if elapsed > WIFI_WAIT and (self.restarted or elapsed > WIFI_WAIT + 30):
+				self.failed()
+				return
+			if not self.checking and time.time() >= self.next_check:
+				self.checking = True
+				self.next_check = time.time() + 2
+				wifi_status(self.iface, self.status)
+		except Exception as e:
+			_log("Wi-Fi connect:", e)
+		later(0.5, self.tick)
+
+	def status(self, state, name):
+		self.checking = False
+		if self.over:
+			return
+		stage = self.STAGES.get(state)
+		if stage:
+			self["stage"].text = _n(stage % self.name if u"%s" in stage else stage)
+		ip = iface_ip(self.iface)
+		if self.restarted and state == u"COMPLETED" and (not name or name == self.name) and ip and not ip.startswith("169.254."):
+			self.connected(ip)
+
+	def connected(self, ip):
+		self.over = True
+		self.result = "ok"
+		_log("Wi-Fi: connected to %s (%s)" % (self.name, ip))
+		self["progress"].value = 100
+		self["percent"].text = "100%"
+		self["stage"].text = _n(u"Connected to %s" % self.name)
+		self["detail"].text = _n(u"IP address %s" % ip)
+		self["hint"].text = u"OK  done"
+		try:
+			from Components.Network import iNetwork
+			iNetwork.getInterfaces()  # so the menus show the new address
+		except Exception as e:
+			_log("Wi-Fi: interfaces:", e)
+		network_changed(self.session)
+
+	def failed(self, message=None):
+		self.over = True
+		self.result = "failed"
+		_log("Wi-Fi: couldn't connect to", self.name)
+		self["percent"].text = u""
+		self["stage"].text = _n(u"Couldn't connect to %s" % self.name)
+		self["detail"].text = _n(message or u"Check the password, and that the router is on and not too far away.")
+		self["hint"].text = u"OK  continue"
+
+	def ok(self):
+		if self.over:
+			self.close(self.result)
+
+	def cancel(self):
+		if self.over:
+			self.close(self.result)
+
+
+class WifiNetworks(LumaList):
+	"""The Wi-Fi networks in range: pick one, type its password, and the box connects and checks it
+	really got in."""
+
+	def __init__(self, session, iface):
+		self.iface = iface
+		self.networks = None  # None: still searching
+		self.error = u""
+		self.tried = False  # True once the settings were changed here
+		self.old_config = None  # the Wi-Fi settings from before, to go back to
+		self.old_name = u""
+		LumaList.__init__(self, session, "Choose your Wi-Fi network", self.rows, self.chosen, "Searching...", None, "info")
+		self.onClose.append(self.closed)
+		later(0.3, self.search)
+
+	def connected_name(self):
+		return _wifi_name(self.iface) if iface_ip(self.iface) else u""
+
+	def rows(self):
+		if self.networks is None:
+			return [(u"Searching for Wi-Fi networks...", u"", "wifi", None)]
+		current = self.connected_name()
+		out = []
+		for net in sorted(self.networks, key=lambda n: n["name"] != current):  # the one in use first
+			words = [u"connected"] if net["name"] == current else []
+			if not net["secured"]:
+				words.append(u"open (no password)")
+			if net["signal"] is not None:
+				words.append(_signal_word(net["signal"]))
+			out.append((net["name"], u"  ·  ".join(words), "wifi", ("net", net["name"], net["secured"])))
+		if not out:
+			out.append((u"No Wi-Fi networks found" if not self.error else u"Couldn't search for Wi-Fi networks", self.error, "info", None))
+		out.append((u"Search again", u"", "refresh", "search"))
+		return out
+
+	def search(self):
+		if self.networks is None and getattr(self, "searching", False):
+			return
+		self.searching = True
+		self.networks = None
+		self.error = u""
+		self["hint"].text = u"Searching...        EXIT  back"
+		self.refresh()
+		try:
+			from Components.Network import iNetwork
+			up = iNetwork.getAdapterAttribute(self.iface, "up")
+		except Exception:
+			up = False
+		if up:
+			d = threads.deferToThread(scan_wifi, self.iface)
+			d.addCallbacks(self.found, self.scan_failed)
+		else:  # switching the adapter on runs console commands: not from a worker thread
+			try:
+				self.found(scan_wifi(self.iface))
+			except Exception as e:
+				self.scan_failed(e)
+
+	def found(self, networks):
+		self.searching = False
+		self.networks = networks or []
+		_log("Wi-Fi: %d networks in range" % len(self.networks))
+		self.show_results()
+
+	def scan_failed(self, failure):
+		self.searching = False
+		self.networks = []
+		self.error = _u(str(getattr(failure, "getErrorMessage", lambda: failure)()))
+		_log("Wi-Fi search failed:", self.error)
+		self.show_results()
+
+	def show_results(self):
+		try:
+			self["hint"].text = u"OK  connect        EXIT  back"
+			self.refresh()
+		except Exception as e:
+			_log("Wi-Fi list:", e)
+
+	def chosen(self, screen, key):
+		if key == "search":
+			self.search()
+			return
+		if not isinstance(key, tuple) or key[0] != "net":
+			return
+		name, secured = key[1], key[2]
+		if name == self.connected_name():
+			def answered(choice):
+				if choice == "password":
+					self.ask_password(name)
+			open_with_callback(self.session, answered, MessageBox, _n(u"The box is connected to %s." % name), MessageBox.TYPE_YESNO,
+				list=[(u"Stay connected", "stay"), (u"Type the password again", "password")])
+		elif secured:
+			self.ask_password(name)
+		else:
+			open_with_callback(self.session, lambda yes: yes and self.connect(name, None), MessageBox,
+				_n(u"%s is an open network (no password). Connect to it?" % name), MessageBox.TYPE_YESNO)
+
+	def ask_password(self, name, typed_before=u""):
+		from Screens.VirtualKeyBoard import VirtualKeyBoard
+
+		def typed(password=None):
+			if password is None:
+				return
+			if not 8 <= len(password) <= 63:
+				open_with_callback(self.session, lambda *answer: self.ask_password(name, password), MessageBox,
+					_n(u"A Wi-Fi password is 8 to 63 characters long. Check it and type it again."), MessageBox.TYPE_ERROR, timeout=10)
+				return
+			self.connect(name, password)
+
+		open_with_callback(self.session, typed, VirtualKeyBoard, title=_n(u"Wi-Fi password for %s" % name), text=_n(typed_before))
+
+	def connect(self, name, password):
+		if not self.tried:  # remember what worked before, to be able to go back to it
+			self.tried = True
+			self.old_name = self.connected_name()
+			try:
+				with open(wifi_config_file(self.iface), "rb") as f:
+					self.old_config = f.read()
+			except (IOError, OSError):
+				self.old_config = None
+		iface = self.iface
+		open_with_callback(self.session, lambda result=None: self.after(name, result), WifiConnect, iface, name,
+			lambda: write_wifi_config(iface, name, password))
+
+	def after(self, name, result):
+		if result == "ok":
+			self.close()
+			return
+		choices = [(u"Type the password again", "retry")]
+		if self.old_config is not None and self.old_name and self.old_name != name:
+			choices.append((_n(u"Go back to %s" % self.old_name), "back"))
+		choices.append((u"Close", "close"))
+
+		def answered(choice):
+			if choice == "retry":
+				self.ask_password(name)
+			elif choice == "back":
+				self.go_back()
+			else:
+				self.refresh()
+
+		open_with_callback(self.session, answered, MessageBox, _n(u"The box couldn't connect to %s." % name), MessageBox.TYPE_YESNO, list=choices)
+
+	def go_back(self):
+		path, data, name = wifi_config_file(self.iface), self.old_config, self.old_name
+		open_with_callback(self.session, lambda result=None: self.back_done(result), WifiConnect, self.iface, name,
+			lambda: _write_bytes(path, data))
+
+	def back_done(self, result):
+		if result == "ok":
+			self.close()
+		else:
+			_show(self.session, u"The box couldn't connect to %s either.\n\nCheck that the router is on, then try again from Network & Wi-Fi." % self.old_name, 12)
+			self.refresh()
+
+	def closed(self):
+		try:
+			from Plugins.SystemPlugins.WirelessLan.Wlan import iWlan
+			if self.tried:
+				iWlan.oldInterfaceState = None  # the adapter stays on: it's in use now
+			else:
+				iWlan.stopGetNetworkList()  # switches it off again if the search switched it on
+		except Exception as e:
+			_log("Wi-Fi list closed:", e)
 
 
 def _uptime_text():
@@ -3034,15 +3512,36 @@ def open_channel_settings(session, parent):
 	parent.open_child("Channels", build, select)
 
 
+def show_hidden_again():
+	"""Bring back every channel hidden by hand. Returns how many."""
+	mine = user_hidden()
+	if mine:
+		_write_lines(USER_HIDDEN, [])
+		apply_hiding(config.plugins.lumatv.hide_locked.value)
+		ensure_bouquets(force=True)
+	return len(mine)
+
+
 def open_hidden(session, parent):
-	"""Channels hidden with "Hide this channel": OK brings one back."""
+	"""Channels hidden with "Hide this channel" (MENU in the channel list): OK brings one back."""
 	def build():
 		names = dict((s[0], s[1]) for s in read_services())
 		rows = [(names.get(sref) or sref, "", "lock", sref) for sref in sorted(user_hidden(), key=lambda s: (names.get(s) or s).lower())]
-		return rows or [("No hidden channels", "hide one from the Home menu while watching it", "info", None)]
+		if len(rows) > 1:
+			rows.insert(0, (u"Show all %d again" % len(rows), u"", "refresh", "all"))
+		return rows or [("No hidden channels", "hide one with MENU in the channel list", "info", None)]
 
 	def select(screen, sref):
 		if not sref:
+			return
+		if sref == "all":
+			def answered_all(yes):
+				if yes:
+					count = show_hidden_again()
+					screen.refresh()
+					_show(session, u"%d channels are back in the channel lists." % count, 6)
+
+			open_with_callback(session, answered_all, MessageBox, _n(u"Show all %d hidden channels in the channel lists again?" % len(user_hidden())), MessageBox.TYPE_YESNO)
 			return
 		name = _service_name(sref) or sref
 
@@ -3211,8 +3710,9 @@ NETWORK_TEXTS = (
 	("Netmasktext", "Subnet mask"),
 	("DNS1text", "DNS"),
 	("DNS2text", "Second DNS"),
-	("introduction2", "Pick a row and change it (OK opens the keyboard for the name and password). GREEN saves and the box reconnects."),
+	("introduction2", "To fix the box's address, switch off \"Get the IP address automatically\". GREEN saves and the box reconnects."),
 )
+WIFI_ROWS = ("hiddenessid", "essid", "encryption", "wepkeytype", "psk")  # chosen in Network & Wi-Fi > Wi-Fi network instead
 
 
 def _patch_network_setup():
@@ -3237,7 +3737,18 @@ def _patch_network_setup():
 	def createSetup(self, *args, **kwargs):
 		original_setup(self, *args, **kwargs)
 		try:
-			self.list = [plain(entry) for entry in self.list]
+			wlan = getattr(config.plugins, "wlan", None)
+			wifi_rows = [x for x in (getattr(wlan, name, None) for name in WIFI_ROWS) if x is not None] if wlan else []
+			power = getattr(self, "activateInterfaceEntry", None)
+			keep = []
+			for entry in self.list:
+				element = entry[1] if len(entry) > 1 else None
+				if any(element is row for row in wifi_rows):
+					continue  # the Wi-Fi network and its password: Network & Wi-Fi > Wi-Fi network
+				if power is not None and element is power and power.value:
+					continue  # switching the connection off would only cut the box off
+				keep.append(entry)
+			self.list = [plain(entry) for entry in keep]
 			for attr in ("wlanSSID", "encryptionKey"):  # OpenPLi compares the current row with these
 				if getattr(self, attr, None):
 					setattr(self, attr, plain(getattr(self, attr)))
@@ -3255,7 +3766,7 @@ def _patch_network_setup():
 	def init(self, *args, **kwargs):
 		original_init(self, *args, **kwargs)
 		try:
-			self.setTitle("Wi-Fi and IP settings")
+			self.setTitle("Advanced network settings")
 			texts(self)
 		except Exception as e:
 			_log("network texts:", e)
@@ -4102,6 +4613,53 @@ def _csel_key(csel, key):
 	return None
 
 
+def _reset_list(csel):
+	try:
+		csel.servicelist.resetRoot()
+	except Exception as e:
+		_log("channel list refresh:", e)
+
+
+def open_channel_menu(csel, ref):
+	"""MENU on a channel in the channel list: hide it, or OpenPLi's own options."""
+	session = csel.session
+	sref = short_sref(ref.toString())
+	name = _service_name(sref) or u"This channel"
+
+	def build():
+		rows = []
+		if is_tv_sref(sref):
+			rows.append(("Hide this channel", u"", "lock", "hide"))
+		rows.append(("More options (OpenPLi)", u"", "more", "openpli"))
+		return rows
+
+	def select(screen, key):
+		if key == "hide":
+			ask_hide_channel(session, sref, lambda note: screen.finish(lambda: (_reset_list(csel), note())))
+		elif key == "openpli":
+			screen.finish(csel.doContext)
+
+	return open_root(session, name, build, select, u"OK  select        EXIT  back")
+
+
+def _csel_menu(csel):
+	"""MENU in the channel list: a short Luma TV menu for the highlighted channel. Returning 0 lets
+	OpenPLi's own menu open instead (editing a list, folders and markers)."""
+	if not config.plugins.lumatv.channel_buttons.value or getattr(csel, "movemode", False) or getattr(csel, "bouquet_mark_edit", 0):
+		return 0
+	try:
+		ref = csel.getCurrentSelection()
+		skip = getattr(eServiceReference, "isDirectory", 1) | getattr(eServiceReference, "isMarker", 64)
+		if not ref or not ref.valid() or ref.flags & skip or not ref.toString().startswith("1:0:"):
+			return 0
+		if open_channel_menu(csel, ref) is None:
+			return 0
+	except Exception as e:
+		_log("channel list menu:", e)
+		return 0
+	return None
+
+
 # ---------------------------------------------------------------- the top of the channel list: flag and country
 
 LUMA_LIST_RE = re.compile(r'"(?:userbouquet\.luma_([a-z0-9]+)\.tv|subbouquet\.luma_([a-z0-9]+)_([a-z0-9_]+)\.tv)"')
@@ -4233,6 +4791,9 @@ def _patch_channel_selection():
 			self["LumaCountryActions"] = ActionMap(["ChannelSelectBaseActions"], {
 				"nextBouquet": lambda: _csel_step(self, 1),
 				"prevBouquet": lambda: _csel_step(self, -1),
+			}, -3)
+			self["LumaMenuActions"] = ActionMap(["ChannelSelectEditActions"], {
+				"contextMenu": lambda: _csel_menu(self),
 			}, -3)
 		except Exception as e:
 			print("[LumaTV] channel list buttons not added:", e)

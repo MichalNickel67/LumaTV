@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "date": "2026-12-06",
-  "notes": "The top of the channel list shows the country's flag and name, and changes as you flick through countries with P+ / P-. The number-key letters in the Wi-Fi settings are no longer cut off at the edge of the screen.",
+  "notes": "Simpler Wi-Fi: pick your network, type the password, and the box connects and says Connected. The box's name is in Network & Wi-Fi, fixed IP in Advanced settings. Hide a channel with MENU in the channel list. Modern on/off switches.",
   "history": [
+    {
+      "version": "1.4.6",
+      "title": "Simpler Wi-Fi, and hiding channels from the channel list"
+    },
     {
       "version": "1.4.5",
       "title": "Flags at the top of the channel list"
@@ -67,7 +71,7 @@
       "src": "skin/skin.xml",
       "dest": "skin.xml",
       "base": "skin",
-      "sha256": "dc35fc08767a00265a96c74a10cc0e654625b965d724add71670a4877ecba031"
+      "sha256": "81a13da20ffc74975468d7a19521979c71180d22c8f9d4fb95b37ec9f4645a4f"
     },
     {
       "src": "skin/menu/check_fill.png",
@@ -118,6 +122,18 @@
       "sha256": "9ed5fe7775d9b358c0ad030441932ca757c1e483053a23b76c161d3abec6d22b"
     },
     {
+      "src": "skin/menu/switch_off.png",
+      "dest": "menu/switch_off.png",
+      "base": "skin",
+      "sha256": "df4494bb709d0a11ad03c6a968ae6ad38ea3cbdfb6acdbc7348c797da48fcd5d"
+    },
+    {
+      "src": "skin/menu/switch_on.png",
+      "dest": "menu/switch_on.png",
+      "base": "skin",
+      "sha256": "e9bdec6742402137222df9a70bc048981f77753ddbb588fe5fa81d244017db1e"
+    },
+    {
       "src": "skin/menu/vol_fill.png",
       "dest": "menu/vol_fill.png",
       "base": "skin",
@@ -151,13 +167,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "27ca75468bb98137feed4b8cdcf661250392b7425713090ce53b3a8e1066caab"
+      "sha256": "9f90c75cd782b658be2801dfc2ebfa346b88c957303496eedfe51c1e7ba58bf0"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "7df55c497f000c4b40d4d82db1e427a50ce3f4d71498fbed5b2806c03c6c9044"
+      "sha256": "d995c3fea7769060145335f1889aefbcab8a144e248e50faab6e3be8cafa2144"
     },
     {
       "src": "plugin/countries.json",
@@ -175,7 +191,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "f36037cd09bfea0c118faec8d9abcef071739b13658d1e7eb53e0c162f201af4"
+      "sha256": "e610087c0d59286cfe5e1693e75d6d07bf0606ec9321960ef7170c7f141fd69d"
     },
     {
       "src": "plugin/icons/all.png",
