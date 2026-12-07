@@ -205,10 +205,21 @@ def _u(text):
 
 
 def _n(text):
-	"""Text the way this Python's enigma2 wants it (utf-8 bytes on Python 2)."""
+	"""Text the way this Python's enigma2 wants it (utf-8 bytes on Python 2).
+
+	Everything handed to enigma2's C++ side goes through here: on Python 2 (OpenPLi 8) it refuses
+	unicode - a channel reference, a picture's path, a label's text - and text read from Luma TV's
+	JSON files or decoded from a file is unicode there. Anything that isn't text is passed on as it is."""
 	if PY2:
-		return text if isinstance(text, bytes) else text.encode("utf-8")
-	return _u(text)
+		if isinstance(text, bytes):
+			return text
+		return text.encode("utf-8") if isinstance(text, type(u"")) else text
+	return _u(text) if isinstance(text, bytes) else text
+
+
+def _ref(sref):
+	"""eServiceReference from a channel or list reference, on Python 2 as well."""
+	return eServiceReference(_n(sref))
 
 
 def _write_bytes(path, data):
@@ -269,7 +280,7 @@ def _popup(text, seconds=5, popup_id="LumaTV"):
 		from Tools.Notifications import AddPopup
 		AddPopup(_n(text), MessageBox.TYPE_INFO, seconds, popup_id)
 	except Exception as e:
-		print("[LumaTV]", text, e)
+		print("[LumaTV]", _n(text), e)
 
 
 def _log(*parts):
@@ -291,6 +302,8 @@ def open_screen(session, screen, *args, **kwargs):
 	even power - does anything. This wakes it, logs what went wrong and returns None.
 	"""
 	callback = kwargs.pop("callback", None)
+	if getattr(screen, "__name__", "") in OPENPLI_TEXT_SCREENS:
+		args, kwargs = _native_texts(args, kwargs)
 	stack = getattr(session, "dialog_stack", None)
 	depth = len(stack) if stack is not None else -1
 	before = getattr(session, "current_dialog", None)
@@ -302,6 +315,27 @@ def open_screen(session, screen, *args, **kwargs):
 		_log("couldn't open %s: %s" % (getattr(screen, "__name__", screen), e))
 		_wake(session, depth, before)
 		return None
+
+
+OPENPLI_TEXT_SCREENS = ("MessageBox", "ChoiceBox", "VirtualKeyBoard", "InputBox")
+
+
+def _native_texts(args, kwargs):
+	"""OpenPLi's message, choice and keyboard screens show their texts in C++ labels and lists, which
+	on Python 2 refuse unicode (a list shows "<not-a-string>"): pass them as native strings. Only the
+	label of each choice is changed; the value handed back stays as it was."""
+	def label(entry):
+		if isinstance(entry, tuple) and entry:
+			return (_n(entry[0]),) + entry[1:]
+		return _n(entry)
+	args = tuple(_n(a) if isinstance(a, (bytes, type(u""))) else a for a in args)
+	kwargs = dict(kwargs)
+	for key in ("text", "title", "windowTitle"):
+		if isinstance(kwargs.get(key), (bytes, type(u""))):
+			kwargs[key] = _n(kwargs[key])
+	if isinstance(kwargs.get("list"), list):
+		kwargs["list"] = [label(entry) for entry in kwargs["list"]]
+	return args, kwargs
 
 
 def open_with_callback(session, callback, screen, *args, **kwargs):
@@ -590,9 +624,9 @@ def apply_hiding(hide_paid):
 		if sref in ours or not flags & DONT_SHOW:  # leave channels hidden by something else alone
 			target.add(sref)
 	for sref in ours - target:
-		db.removeFlag(eServiceReference(sref), DONT_SHOW)
+		db.removeFlag(_ref(sref), DONT_SHOW)
 	for sref in target - ours:
-		db.addFlag(eServiceReference(sref), DONT_SHOW)
+		db.addFlag(_ref(sref), DONT_SHOW)
 	_write_lines(HIDDEN_LIST, sorted(target))
 	if ours != target:
 		db.saveServicelist()
@@ -1355,6 +1389,7 @@ _icons = {}
 def icon(name):
 	if not name:
 		return None
+	name = _n(name)  # a country's flag name comes from JSON: unicode on Python 2, which loadPNG refuses
 	if name not in _icons:
 		path = os.path.join(ICON_DIR, name + ".png")
 		_icons[name] = LoadPixmap(path) if os.path.exists(path) else None
@@ -1741,7 +1776,7 @@ class ChannelCheck(Screen):
 			self.record(sref, name, "nosignal")
 			later(0, self.next)
 			return
-		_play(self.session.nav, eServiceReference(sref))
+		_play(self.session.nav, _ref(sref))
 		self.zapped = time.time()
 		self.deadline = self.zapped + (self.SAME_TP_WAIT if tp == self.last_tp else self.NEW_TP_WAIT)
 		self.last_tp = tp
@@ -1825,7 +1860,7 @@ class ChannelCheck(Screen):
 			config.usage.hide_zap_errors.value = self.hide_errors
 		if self.muted and self.volume:
 			self.volume.volumeUnMute()
-		if self.previous:
+		if self.previous is not None and not _is_list_ref(self.previous):
 			_play(self.session.nav, self.previous)
 
 	def end(self, text, save=True, complete=False):
@@ -2489,52 +2524,134 @@ def set_favourite(sref, add=True):
 	_refresh_lists()
 
 
+def _enter_list(csel, target):
+	"""Point the channel list at a country/category, All, Favourites or the list of lists. Raises if it can't."""
+	if target == "all":
+		csel.showAllServices()
+		return
+	if target == "fav":
+		ensure_favourites()
+	csel.clearPath()
+	if hasattr(csel, "recallBouquetMode"):
+		csel.recallBouquetMode()
+	csel.enterPath(csel.bouquet_root)
+	if target == "fav":
+		csel.enterPath(_ref(FAV_REF))
+	elif target != "lists":
+		cc, cat = target
+		csel.enterPath(_ref(BOUQUET_REF % country_file(cc)))
+		if not is_flat(cc):
+			csel.enterPath(_ref(BOUQUET_REF % category_file(cc, cat)))
+
+
 def show_in_list(session, csel, target, show=True):
 	"""Point the channel list at a country/category (or All / Favourites) and show it."""
 	opened_here = csel is None
 	if csel is None:
 		csel = _infobar().servicelist
 	try:
-		if target == "all":
-			csel.showAllServices()
-		elif target in ("fav", "lists"):
-			if target == "fav":
-				ensure_favourites()
-			csel.clearPath()
-			if hasattr(csel, "recallBouquetMode"):
-				csel.recallBouquetMode()
-			csel.enterPath(csel.bouquet_root)
-			if target == "fav":
-				csel.enterPath(eServiceReference(FAV_REF))
-		else:
-			cc, cat = target
-			csel.clearPath()
-			if hasattr(csel, "recallBouquetMode"):
-				csel.recallBouquetMode()
-			csel.enterPath(csel.bouquet_root)
-			csel.enterPath(eServiceReference(BOUQUET_REF % country_file(cc)))
-			if not is_flat(cc):
-				csel.enterPath(eServiceReference(BOUQUET_REF % category_file(cc, cat)))
+		_enter_list(csel, target)
 	except Exception as e:
-		print("[LumaTV] couldn't open that list:", e)
+		_log("couldn't open that list:", e)
 	if opened_here and show:
 		session.execDialog(csel)
 	return csel
 
 
-def zap_to(session, sref, cc, csel=None):
-	"""Play a channel, with the channel list set to its country so P+/P- stay in that country."""
-	ref = eServiceReference(sref)
+def _same_channel(a, b):
 	try:
-		csel = show_in_list(session, csel, (cc, "all"), show=False)
+		return a is not None and b is not None and short_sref(a.toString()) == short_sref(b.toString())
+	except Exception:
+		return False
+
+
+def _is_list_ref(ref):
+	"""True for a channel list (a bouquet), which isn't something to play."""
+	try:
+		return ref is not None and "FROM BOUQUET" in ref.toString()
+	except Exception:
+		return False
+
+
+def _country_root(cc):
+	"""OpenPLi's saved channel-list path (config.tv.lastroot) for a country's channel list, or None."""
+	if not cc or not os.path.exists(os.path.join(E2, country_file(cc))):
+		return None
+	path = [BOUQUET_REF % "bouquets.tv", BOUQUET_REF % country_file(cc)]
+	if not is_flat(cc):
+		path.append(BOUQUET_REF % category_file(cc, "all"))
+	return _n(";".join(path) + ";")
+
+
+def _remember_start_channel(ref, cc=None):
+	"""Make ref the start-up channel, with OpenPLi's saved channel list on its country. At start-up
+	OpenPLi opens the saved list, puts the cursor on the saved channel and plays whatever the cursor is
+	on: a channel that isn't in the saved list would leave it playing the list's first line instead."""
+	root = _country_root(cc)
+	if root is None:
+		return False
+	try:
+		config.tv.lastroot.value = root
+		config.tv.lastroot.save()
+		config.tv.lastservice.value = _n(ref.toString())
+		config.tv.lastservice.save()
+		return True
+	except Exception as e:
+		_log("start-up channel not saved:", e)
+		return False
+
+
+def _fix_start_channel():
+	"""Runs before OpenPLi plays the start-up channel. If the saved channel is a whole channel list, or
+	the saved list is the list of lists, OpenPLi would "play" a channel list: no picture and no channel.
+	(Luma TV 1.4.9 and 1.4.10 left that behind on OpenPLi 8.) Start on the first channel of the first
+	country instead."""
+	try:
+		if config.servicelist.lastmode.value == "radio":
+			return False
+		service = config.tv.lastservice.value or ""
+		root = [x for x in (config.tv.lastroot.value or "").split(";") if x]
+	except AttributeError:
+		return False
+	on_list_of_lists = not root or (len(root) == 1 and '"bouquets.tv"' in root[0])
+	if "FROM BOUQUET" not in service and not (service and on_list_of_lists):
+		return False
+	sref, cc = first_channel()
+	if sref and _remember_start_channel(_ref(sref), cc):
+		_log("the start-up channel was a channel list: now %s" % sref)
+	else:
+		config.tv.lastservice.value = ""
+		config.tv.lastservice.save()
+		_log("the start-up channel was a channel list: none for now")
+	return True
+
+
+def zap_to(session, sref, cc, csel=None):
+	"""Play a channel, with the channel list set to its country so P+/P- stay in that country.
+
+	It only ever zaps to the channel itself. If the list can't be set to the country, or the channel
+	isn't in it, the channel is played directly and becomes the start-up channel. (1.4.9 and 1.4.10
+	on OpenPLi 8: the country list couldn't be opened, the channel list stayed on the list of lists,
+	and its zap "played" the first country's list - no picture, and that list became the start-up
+	channel.) Returns True if the channel list did the zap."""
+	ref = _ref(sref)
+	try:
+		if csel is None:
+			csel = _infobar().servicelist
+		_enter_list(csel, (cc, "all"))
 		csel.setCurrentSelection(ref)
+		if not _same_channel(csel.getCurrentSelection(), ref):
+			raise ValueError("the channel isn't in that list")
 		if getattr(csel, "execing", False):
 			csel.channelSelected()  # plays it and closes the channel list
 		else:
 			csel.zap()
+		return True
 	except Exception as e:
-		print("[LumaTV] zap via channel list failed:", e)
-		session.nav.playService(ref)
+		_log("zap to %s through the channel list didn't work (%s): playing it directly" % (sref, e))
+	session.nav.playService(ref)
+	_remember_start_channel(ref, cc)
+	return False
 
 
 def open_countries(session, csel=None, parent=None):
@@ -2704,7 +2821,7 @@ def open_all_flags(session, csel=None, parent=None, catalog=None):
 def _service_name(sref):
 	try:
 		from enigma import eServiceCenter
-		ref = eServiceReference(sref)
+		ref = _ref(sref)
 		info = eServiceCenter.getInstance().info(ref)
 		return clean_name(info.getName(ref)) if info else u""
 	except Exception:
@@ -2723,6 +2840,8 @@ def channel_works(sref):
 		if s == sref:
 			if s in mine or flags & DONT_SHOW:
 				return False
+			if checks.get(s, {}).get("s") == "nosignal":
+				return False  # the check couldn't receive its transponder ("No data on transponder")
 			return channel_status(s, has_ca, checks, free) not in ("dead", "empty")
 	return False
 
@@ -2738,7 +2857,7 @@ def go_to_first_channel(session, why):
 		zap_to(session, sref, cc)
 	else:
 		show_in_list(session, None, "lists", show=False)  # off OpenPLi's "Last Scanned" list
-		_play(session.nav, eServiceReference(sref))
+		session.nav.playService(_ref(sref))
 	return True
 
 
@@ -2760,9 +2879,45 @@ def ensure_good_channel(session, why=u"the channel that was on doesn't play here
 	return go_to_first_channel(session, why)
 
 
+TUNE_ERRORS = ("eventTuneFailed", "eventNoPAT", "eventNoPATEntry", "eventNoPMT", "eventMisconfiguration")  # not "No free tuner": a recording has it
+
+
+def playing_failed(session):
+	"""True if the channel that's on reports that it can't be received: "No data on transponder",
+	"Tune failed!", "Service not found!" and the like."""
+	try:
+		from enigma import eDVBServicePMTHandler
+		service = session.nav.getCurrentService()
+		info = service and service.info()
+		if not info:
+			return False
+		state = info.getInfo(iServiceInformation.sDVBState)
+		return state in [getattr(eDVBServicePMTHandler, name) for name in TUNE_ERRORS if hasattr(eDVBServicePMTHandler, name)]
+	except Exception:
+		return False
+
+
+BOOT_WATCH = 45  # seconds after start-up to watch the start-up channel (enigma2 waits 20 s for its PAT)
+
+
 def _boot_start_channel(session):
-	if not (_check_running[0] or _searching[0]):
-		ensure_good_channel(session, u"the box started on a channel that doesn't play here")
+	if _check_running[0] or _searching[0]:
+		return
+	if not ensure_good_channel(session, u"the box started on a channel that doesn't play here"):
+		later(2, _boot_watch, session, playing_sref(session), time.time() + BOOT_WATCH)
+
+
+def _boot_watch(session, sref, until):
+	"""Until the start-up channel shows it plays: if it says it can't be received, go to the first
+	channel of the first country (once - not if that's the channel that failed)."""
+	if not sref or _check_running[0] or _searching[0] or Screens.Standby.inStandby or playing_sref(session) != sref:
+		return  # nothing on, or the channel was changed meanwhile
+	if playing_failed(session):
+		if first_channel()[0] != sref:
+			go_to_first_channel(session, u"the start-up channel can't be received here")
+		return
+	if time.time() < until:
+		later(2, _boot_watch, session, sref, until)
 
 
 def playing_sref(session):
@@ -2871,10 +3026,10 @@ def picon_pixmap(sref):
 		path = None
 		try:
 			from Components.Renderer.Picon import getPiconName
-			path = getPiconName(sref)
+			path = getPiconName(_n(sref))
 		except Exception:
 			pass
-		_guide_picons[sref] = LoadPixmap(path) if path and os.path.exists(path) else None
+		_guide_picons[sref] = LoadPixmap(_n(path)) if path and os.path.exists(path) else None
 	return _guide_picons[sref]
 
 
@@ -2885,13 +3040,13 @@ def epg_events(srefs, when=None):
 	t = int(when) if when else -1
 	current = {}
 	try:
-		for row in epg.lookupEvent(["RIBDTSE"] + [(s, 0, t) for s in srefs]) or []:
+		for row in epg.lookupEvent(["RIBDTSE"] + [(_n(s), 0, t) for s in srefs]) or []:  # Python 2 skips unicode references
 			if row and len(row) >= 7 and row[1]:
 				current[short_sref(row[0])] = tuple(row[2:7])
 	except Exception as e:
 		_log("guide:", e)
 	following = {}
-	query = [(s, 1, current[s][0]) for s in srefs if s in current]
+	query = [(_n(s), 1, current[s][0]) for s in srefs if s in current]
 	if query:
 		try:
 			for row in epg.lookupEvent(["RIBDTSE"] + query) or []:
@@ -3585,7 +3740,7 @@ def _shell(command, callback=None):
 		if callback:
 			callback(output, code)
 
-	console.ePopen(command, done)
+	console.ePopen(_n(command), done)
 
 
 def network_name():
@@ -3702,7 +3857,7 @@ def write_wifi_config(iface, name, password):
 	from Plugins.SystemPlugins.WirelessLan.Wlan import wpaSupplicant
 	from Components.Network import iNetwork
 	wlan = config.plugins.wlan
-	wlan.essid.value = name
+	wlan.essid.value = _n(name)  # Python 2's settings take utf-8 bytes (a non-English network name is unicode here)
 	wlan.hiddenessid.value = False
 	wlan.wepkeytype.value = "ASCII"
 	if password:
@@ -3711,7 +3866,7 @@ def write_wifi_config(iface, name, password):
 			wlan.encryption.value = "WPA2"
 	else:
 		wlan.encryption.value = "Unencrypted"
-	wlan.psk.value = password or ""
+	wlan.psk.value = _n(password or "")
 	wpaSupplicant().writeConfig(iface)
 	iNetwork.setAdapterAttribute(iface, "up", True)
 	try:
@@ -3787,11 +3942,11 @@ class WifiConnect(Screen):
 		self.over = False
 		self.result = None
 		self["title"] = StaticText(_n(u"Connecting to %s" % name))
-		self["percent"] = StaticText(u"")
+		self["percent"] = StaticText("")
 		self["progress"] = Progress(value=0, range=100)
-		self["stage"] = StaticText(u"Saving the Wi-Fi settings...")
-		self["detail"] = StaticText(u"")
-		self["hint"] = StaticText(u"Please wait - this can take up to %d seconds." % WIFI_WAIT)
+		self["stage"] = StaticText("Saving the Wi-Fi settings...")
+		self["detail"] = StaticText("")
+		self["hint"] = StaticText("Please wait - this can take up to %d seconds." % WIFI_WAIT)
 		self["actions"] = ActionMap(["OkCancelActions"], {"ok": self.ok, "cancel": self.cancel}, -1)
 		later(0.3, self.start)
 
@@ -3856,7 +4011,7 @@ class WifiConnect(Screen):
 		self["percent"].text = "100%"
 		self["stage"].text = _n(u"Connected to %s" % self.name)
 		self["detail"].text = _n(u"IP address %s" % ip)
-		self["hint"].text = u"OK  done"
+		self["hint"].text = "OK  done"
 		try:
 			from Components.Network import iNetwork
 			iNetwork.getInterfaces()  # so the menus show the new address
@@ -3868,10 +4023,10 @@ class WifiConnect(Screen):
 		self.over = True
 		self.result = "failed"
 		_log("Wi-Fi: couldn't connect to", self.name)
-		self["percent"].text = u""
+		self["percent"].text = ""
 		self["stage"].text = _n(u"Couldn't connect to %s" % self.name)
 		self["detail"].text = _n(message or u"Check the password, and that the router is on and not too far away.")
-		self["hint"].text = u"OK  continue"
+		self["hint"].text = "OK  continue"
 
 	def ok(self):
 		if self.over:
@@ -3923,7 +4078,7 @@ class WifiNetworks(LumaList):
 		self.searching = True
 		self.networks = None
 		self.error = u""
-		self["hint"].text = u"Searching...        EXIT  back"
+		self["hint"].text = "Searching...        EXIT  back"
 		self.refresh()
 		try:
 			from Components.Network import iNetwork
@@ -3954,7 +4109,7 @@ class WifiNetworks(LumaList):
 
 	def show_results(self):
 		try:
-			self["hint"].text = u"OK  connect        EXIT  back"
+			self["hint"].text = "OK  connect        EXIT  back"
 			self.refresh()
 		except Exception as e:
 			_log("Wi-Fi list:", e)
@@ -4227,14 +4382,14 @@ def match_tv(session, quiet=False):
 		_set_video(port, new_mode, new_rate)
 	except Exception as e:
 		_log("picture size %s %s not possible: %s" % (new_mode, new_rate, e))
-		config.plugins.lumatv.tv_seen.value = signature  # don't ask again about this TV
+		config.plugins.lumatv.tv_seen.value = _n(signature)  # don't ask again about this TV
 		_save(config.plugins.lumatv.tv_seen)
 		if not quiet:
 			_show(session, "The box can't send %s.\n\nYou can choose a picture size in All settings > System > Audio/Video." % label, 12)
 		return
 
 	def answered(keep):
-		config.plugins.lumatv.tv_seen.value = signature
+		config.plugins.lumatv.tv_seen.value = _n(signature)
 		_save(config.plugins.lumatv.tv_seen)
 		try:
 			if keep:
@@ -4601,7 +4756,7 @@ def _patch_network_setup():
 	def texts(self):
 		for key, text in NETWORK_TEXTS:
 			if key in self:
-				self[key].setText(text)
+				self[key].setText(_n(text))
 		if "Gatewaytext" in self and self["Gatewaytext"].getText():
 			self["Gatewaytext"].setText("Router")
 
@@ -5121,7 +5276,7 @@ def usb_job(path):
 
 		report("install", 5, 100)
 		keep["console"] = Console()
-		keep["console"].ePopen("opkg install --force-reinstall --force-downgrade %s" % shell_quote(path), ended)
+		keep["console"].ePopen(_n("opkg install --force-reinstall --force-downgrade %s" % shell_quote(path)), ended)
 		later(0.5, creep)
 	return job
 
@@ -5640,9 +5795,9 @@ def show_list_header(csel):
 		pic, title, hint = list_header(csel)
 		if not title:
 			csel["LumaFlag"].hide()
-			csel["LumaHint"].text = u""
+			csel["LumaHint"].text = ""
 			return
-		csel.setTitle(_n(title + (getattr(csel, "functiontitle", "") or "")))  # e.g. " [move mode]"
+		csel.setTitle(_n(title + _u(getattr(csel, "functiontitle", "") or "")))  # e.g. " [move mode]", translated
 		csel["LumaHint"].text = _n(hint)
 		flag = csel["LumaFlag"]
 		if flag.instance is not None:
@@ -5659,7 +5814,7 @@ def show_list_header(csel):
 def _add_list_header(csel):
 	from Components.Pixmap import Pixmap
 	csel["LumaFlag"] = Pixmap()
-	csel["LumaHint"] = StaticText(u"")
+	csel["LumaHint"] = StaticText("")
 	csel.onLayoutFinish.append(csel._luma_header)  # a bound method: enigma2 exec()s anything else here
 	csel.onShown.append(csel._luma_header)
 
@@ -5864,6 +6019,10 @@ def _boot_fit():
 
 def sessionstart(reason, session=None, **kwargs):
 	if reason == 0 and session is not None:
+		try:
+			_fix_start_channel()  # before OpenPLi plays the start-up channel
+		except Exception as e:
+			_log("start-up channel check:", e)
 		_get_updater(session)
 		_boot_fit()
 		try:

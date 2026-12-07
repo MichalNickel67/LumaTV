@@ -1,5 +1,17 @@
 [
  {
+  "version": "1.4.11",
+  "date": "2026-12-07",
+  "title": "Channels play on OpenPLi 8",
+  "changes": [
+   "On OpenPLi 8 boxes, like the Zgemma H11S, Luma TV played a whole country list instead of a channel - at start-up, after the channel check or a search, and from the guide. There was no picture and no programme details, and \"No data on transponder\" could come up. Luma TV now always plays the channel itself, and a box that was left starting on a list starts on the first channel of the first country again.",
+   "Flags, Countries and Categories work on OpenPLi 8: the flag beside the country's name at the top of the channel list, and the Countries (RED) and Categories (GREEN) lists, which didn't open.",
+   "If the channel the box starts on can't be received (\"No data on transponder\", \"Tune failed!\"), it moves to the first channel of the first country by itself.",
+   "Connecting to Wi-Fi from Luma TV settings works on OpenPLi 8 too, and every message and choice shows its text properly there.",
+   "Behind the scenes: OpenPLi 8 runs Python 2, which only takes text for the box's screens, pictures and channel references in one form; Luma TV now hands it over in that form everywhere, and its tests run under OpenPLi 8's rules as well as OpenPLi 9's."
+  ]
+ },
+ {
   "version": "1.4.10",
   "date": "2026-12-06",
   "title": "The same on every box",

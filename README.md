@@ -75,9 +75,17 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   by `tools/make_background.py`) instead of the start-up picture that says "Starting up".
 - **OpenPLi's "Last Scanned" list** (it makes one after every scan, `lib/dvb/scan.cpp`) is taken out of the list of
   lists whenever Luma TV writes its lists; after a search the channel list is on one of Luma TV's countries.
-- **Channels that don't play here**: if the box starts on one (the check found it dead or with no picture, or it's
-  hidden), or would go back to one after the channel check, it goes to the first channel of the first list instead
-  (`ensure_good_channel()`), so there's no "No data on transponder" at start-up.
+- **Channels that don't play here**: if the box starts on one (the check found it dead or with no picture, or couldn't
+  receive it, or it's hidden), or would go back to one after the channel check, it goes to the first channel of the
+  first list instead (`ensure_good_channel()`). If the start-up channel says it can't be received ("No data on
+  transponder" comes after enigma2 has waited 20 seconds), Luma TV moves to that first channel too (`_boot_watch()`).
+- **Playing a channel from Luma TV** (Countries, the guide, All free channels, start-up, after a search or the check):
+  `zap_to()` opens the channel's country in the channel list and zaps from there, so P+ / P- stay in that country. It
+  only ever zaps to the channel itself: if the country list can't be opened or the channel isn't in it, the channel is
+  played directly. The start-up channel and the start-up list (`config.tv.lastservice` and `lastroot`) are always
+  saved together - at start-up OpenPLi opens the saved list and plays whatever line has the saved channel, or else the
+  first line. A start-up channel that is a whole list, or a saved list that is the list of lists, is put right before
+  OpenPLi plays anything (`_fix_start_channel()` at session start).
 - **Check which channels work** (Luma TV settings > Channels, and offered once after installing): the box tunes every
   channel once with the screen dark and the sound off, and records whether it plays free, is locked (paid), shows
   nothing (no picture: data channels such as DATA) or doesn't work ("service not found"), plus the language of its sound.
@@ -176,7 +184,12 @@ they differ, Luma TV handles it:
 - **Satellite finder** (`Screens.AutoDiseqc`): 8.x takes (tuner, inputs, voltage/tone, DiSEqC-on-change), 9.x (tuner,
   inputs, order); Luma TV looks at which one the box has.
 - **About this box**: 8.x has no `BoxInfo`; Luma TV uses what OpenPLi 8's own About screen uses.
-- **Python 2 and 3**: no f-strings, `nonlocal` or keyword-only arguments; text is decoded explicitly.
+- **Python 2 and 3**: no f-strings, `nonlocal` or keyword-only arguments; text is decoded explicitly. On Python 2,
+  text read from JSON or decoded from a file is `unicode`, and enigma2's C++ side refuses it: `eServiceReference`,
+  `loadPNG` and labels raise TypeError, `lookupEvent` skips the reference and lists show "<not-a-string>". So
+  everything handed to enigma2 goes through `_n()` (UTF-8 bytes on Python 2): channel references through `_ref()`,
+  picture paths in `icon()`, and the texts of OpenPLi's MessageBox, ChoiceBox and VirtualKeyBoard in `open_screen()`.
+  (1.4.9 and 1.4.10 missed this, and on OpenPLi 8 the flags, Countries, Categories and every Luma TV zap failed.)
 - Everything else Luma TV uses (skin attributes, renderers, converters, list templates, key maps, settings) was checked
   against both versions' source.
 

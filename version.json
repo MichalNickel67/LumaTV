@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.10",
-  "date": "2026-12-06",
-  "notes": "The same on every box: proper channel rows on OpenPLi 8, no Last Scanned list after a search, never starting on a channel that doesn't play here.",
+  "version": "1.4.11",
+  "date": "2026-12-07",
+  "notes": "Channels play on OpenPLi 8: Luma TV plays the channel itself (not a whole list), and flags, Countries and Categories work there too.",
   "history": [
+    {
+      "version": "1.4.11",
+      "title": "Channels play on OpenPLi 8"
+    },
     {
       "version": "1.4.10",
       "title": "The same on every box"
@@ -195,13 +199,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "e9a9d45db74060fac10a4fb060db0cc46324b6cb2f1ca99cdfa18fa73c27e392"
+      "sha256": "5aafe921f96598c4c10b5ff94ea4ae78a5fe9d5330a05a6b262e04cd30871241"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "35df6a9a9b852c3300d1066c773771de20bda2cb4531870babac485f3381e024"
+      "sha256": "1d1a25c332df7278be6bccb2436f4bf7c1cc742cbd183a302dfcd793adbca2a0"
     },
     {
       "src": "plugin/countries.json",
@@ -219,7 +223,7 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "06d02288196bfe0740f7145a52d4da9469f9767175a8756b663c310363c6d752"
+      "sha256": "f0018484c805af50955548baad182868fbedb5204c702ede6cc9b48d5dfd2b44"
     },
     {
       "src": "plugin/icons/all.png",
