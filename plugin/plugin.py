@@ -38,6 +38,7 @@ import json
 import os
 import re
 import socket
+import subprocess
 import sys
 import tarfile
 import threading
@@ -1347,38 +1348,129 @@ def fit_to_screen(session):
 			"Luma TV's own screens already stay clear of the edges.", MessageBox.TYPE_INFO)
 
 
-def _same_file(a, b):
+# ---------------------------------------------------------------- start-up screen
+
+BOOT_DIR = os.path.join(PLUGIN_DIR, "boot")  # the progress pictures (tools/make_bootlogo.py)
+ETC_BOOTLOGO = os.path.join(E2, "bootlogo.mvi")  # OpenPLi shows this when the box is switched on (bootlogo.sh)
+ETC_BACKDROP = os.path.join(E2, "backdrop.mvi")  # ... and this each time the TV interface starts (enigma2.sh)
+BOOT_STATE = os.path.join(E2, "lumatv_boot.json")  # what Luma TV put there, so it only ever removes its own
+SPINNER_DIR = "/usr/share/enigma2/skin_default/spinner"  # OpenPLi's spinning wheel: wait1.png, wait2.png, ...
+SPINNER_KEPT = os.path.join(SPINNER_DIR, "openpli")
+OUR_SPINNER = os.path.join(BOOT_DIR, "wait1.png")  # one see-through dot
+
+
+def _sha1(path):
 	try:
-		with open(a, "rb") as fa:
-			with open(b, "rb") as fb:
-				return fa.read() == fb.read()
+		with open(path, "rb") as f:
+			return hashlib.sha1(f.read()).hexdigest()
 	except (IOError, OSError):
-		return False
+		return None
+
+
+def _boot_state():
+	try:
+		with open(BOOT_STATE) as f:
+			state = json.load(f)
+		return state if isinstance(state, dict) else {}
+	except (IOError, OSError, ValueError):
+		return {}
+
+
+def _undo_old_bootlogo():
+	"""Luma TV 1.4.11 and older put its picture over OpenPLi's own (/usr/share/bootlogo.mvi): put OpenPLi's
+	back. Luma TV's pictures now go in /etc/enigma2, where OpenPLi looks first."""
+	if not os.path.exists(BOOTLOGO_BACKUP):
+		return
+	try:
+		with open(BOOTLOGO_BACKUP, "rb") as f:
+			_write_bytes(BOOTLOGO, f.read())
+		os.remove(BOOTLOGO_BACKUP)
+		_log("start-up screen: OpenPLi's own picture is back in /usr/share")
+	except (IOError, OSError) as e:
+		_log("start-up screen: OpenPLi's picture:", e)
 
 
 def apply_bootlogo(on):
-	"""Luma TV's start-up picture, or OpenPLi's back. Returns True if Luma TV's is in place."""
-	if not os.path.exists(BOOTLOGO) or not os.path.exists(OUR_BOOTLOGO):
-		return False
+	"""Luma TV's start-up screen, or OpenPLi's. Luma TV's pictures go in /etc/enigma2, where OpenPLi looks
+	first, so none of OpenPLi's own files change; a picture something else had put there is kept and put
+	back when Luma TV's start-up screen is switched off. Returns True if Luma TV's is in place."""
+	_undo_old_bootlogo()
+	state = _boot_state()
+	done = True
+	for ours, target in ((OUR_BOOTLOGO, ETC_BOOTLOGO), (os.path.join(BOOT_DIR, "backdrop.mvi"), ETC_BACKDROP)):
+		name = os.path.basename(target)
+		kept = target + ".lumatv-kept"
+		try:
+			now = _sha1(target)
+			if on:
+				want = _sha1(ours)
+				if want is None:
+					done = False
+					continue
+				if now != want:
+					if now is not None and now != state.get(name) and not os.path.exists(kept):
+						os.rename(target, kept)  # not Luma TV's: kept for later
+					with open(ours, "rb") as f:
+						_write_bytes(target, f.read())
+				state[name] = want
+			else:
+				if now is not None and now == state.get(name):
+					os.remove(target)
+				if os.path.exists(kept) and not os.path.exists(target):
+					os.rename(kept, target)
+				state.pop(name, None)
+		except (IOError, OSError) as e:
+			_log("start-up screen %s: %s" % (name, e))
+			done = False
+	try:
+		if state:
+			_write_bytes(BOOT_STATE, json.dumps(state, sort_keys=True).encode("utf-8"))
+		elif os.path.exists(BOOT_STATE):
+			os.remove(BOOT_STATE)
+	except (IOError, OSError) as e:
+		_log("start-up screen:", e)
+	_apply_spinner(on)
+	_log("start-up screen:", "Luma TV" if on and done else "OpenPLi")
+	return on and done
+
+
+def _apply_spinner(on):
+	"""OpenPLi puts a spinning wheel on the screen whenever it's busy for a moment, so all through start-up
+	too, on top of the progress bar. With Luma TV's start-up screen its pictures are swapped for a
+	see-through dot; OpenPLi's are kept in spinner/openpli and put back when the start-up screen is switched
+	off. enigma2 reads the pictures when it starts, so until then the wheel is just switched off."""
+	try:
+		from enigma import setSpinnerOnOff
+		setSpinnerOnOff(0 if on else int(config.usage.show_spinner.value))
+	except Exception as e:
+		_log("spinning wheel:", e)
+	ours = _sha1(OUR_SPINNER)
+	if ours is None or not os.path.isdir(SPINNER_DIR):
+		return
+	first = os.path.join(SPINNER_DIR, "wait1.png")
 	try:
 		if on:
-			if _same_file(BOOTLOGO, OUR_BOOTLOGO):
-				return True
-			if not os.path.exists(BOOTLOGO_BACKUP):
-				with open(BOOTLOGO, "rb") as f:
-					_write_bytes(BOOTLOGO_BACKUP, f.read())
-			with open(OUR_BOOTLOGO, "rb") as f:
-				_write_bytes(BOOTLOGO, f.read())
-			_log("start-up picture: Luma TV")
-			return True
-		if os.path.exists(BOOTLOGO_BACKUP):
-			with open(BOOTLOGO_BACKUP, "rb") as f:
-				_write_bytes(BOOTLOGO, f.read())
-			os.remove(BOOTLOGO_BACKUP)
-			_log("start-up picture: OpenPLi")
+			if _sha1(first) == ours:
+				return
+			frames = [n for n in os.listdir(SPINNER_DIR) if re.match(r"wait\d+\.png$", n)]
+			if frames and not os.path.isdir(SPINNER_KEPT):
+				os.makedirs(SPINNER_KEPT)
+			for n in frames:  # after an OpenPLi update these are its new ones: they replace the kept copies
+				os.rename(os.path.join(SPINNER_DIR, n), os.path.join(SPINNER_KEPT, n))
+			with open(OUR_SPINNER, "rb") as f:
+				_write_bytes(first, f.read())
+			_log("spinning wheel: hidden (OpenPLi's %d pictures kept in %s)" % (len(frames), SPINNER_KEPT))
+		elif os.path.isdir(SPINNER_KEPT):
+			if _sha1(first) == ours:
+				os.remove(first)
+			for n in os.listdir(SPINNER_KEPT):
+				if not os.path.exists(os.path.join(SPINNER_DIR, n)):
+					os.rename(os.path.join(SPINNER_KEPT, n), os.path.join(SPINNER_DIR, n))
+			if not os.listdir(SPINNER_KEPT):
+				os.rmdir(SPINNER_KEPT)
+			_log("spinning wheel: OpenPLi's is back")
 	except (IOError, OSError) as e:
-		_log("start-up picture:", e)
-	return False
+		_log("spinning wheel:", e)
 
 
 # ---------------------------------------------------------------- screens
@@ -2036,7 +2128,7 @@ SAT_NAMES = {130: u"Hotbird", 192: u"Astra", 235: u"Astra", 282: u"Astra", 48: u
 DISH_ADVICE = (u"Check that the cable from the dish is plugged into the box's LNB IN socket and that nothing blocks "
 	u"the dish's view of the sky, then search again.")
 SHOWIFRAME = "/usr/bin/showiframe"
-BACKGROUND = os.path.join(PLUGIN_DIR, "background.mvi")  # Luma TV's picture without "Starting up"
+BACKGROUND = os.path.join(PLUGIN_DIR, "background.mvi")  # the start-up screen's plain background, for when no channel plays
 _searching = [False]
 
 
@@ -2167,18 +2259,20 @@ def _finder_tuners(again):
 
 
 def _finder(slot):
-	"""OpenPLi's satellite finder and its arguments for this box. OpenPLi 8 takes (tuner, inputs,
-	voltage/tone setting, DiSEqC-on-change setting), OpenPLi 9 (tuner, inputs, search order)."""
+	"""OpenPLi's satellite finder and its arguments for this box, going by the names it takes:
+	OpenPLi 8.3 (tuner, inputs, voltage/tone setting, DiSEqC-on-change setting), 9.1 the same plus the
+	search order, 9.2 and 10 (tuner, inputs, search order)."""
 	from Screens.AutoDiseqc import AutoDiseqc
 	init = getattr(AutoDiseqc.__init__, "__func__", AutoDiseqc.__init__)
 	code = getattr(init, "__code__", None) or getattr(init, "func_code", None)
 	names = code.co_varnames[:code.co_argcount] if code is not None else ()
-	if "order" in names:
-		return AutoDiseqc, (slot, DISH_PORTS, "all")
+	args = [slot, DISH_PORTS]
 	if "simple_tone" in names:
 		nim = config.Nims[slot]
-		return AutoDiseqc, (slot, DISH_PORTS, nim.simpleDiSEqCSetVoltageTone, nim.simpleDiSEqCOnlyOnSatChange)
-	return AutoDiseqc, (slot, DISH_PORTS)
+		args += [nim.simpleDiSEqCSetVoltageTone, nim.simpleDiSEqCOnlyOnSatChange]
+	if "order" in names:
+		args.append("all")
+	return AutoDiseqc, tuple(args)
 
 
 def scan_plan(only_free):
@@ -2220,17 +2314,144 @@ def first_channel():
 
 
 def show_background(session):
-	"""With no channel playing (a new box has none yet) the start-up picture stays behind the menus,
-	still saying "Starting up". Put Luma TV's plain background there instead."""
+	"""With no channel playing (a new box has none yet), or one that can't be received, the start-up
+	screen would stay behind the menus saying "Starting the TV...". Put its plain background there instead."""
 	if not config.plugins.lumatv.bootlogo.value or not os.path.exists(BACKGROUND) or not os.path.exists(SHOWIFRAME):
 		return
 	try:
-		if Screens.Standby.inStandby or session.nav.getCurrentlyPlayingServiceReference() is not None:
+		if Screens.Standby.inStandby:
+			return
+		if session.nav.getCurrentlyPlayingServiceReference() is not None and not playing_failed(session):
 			return
 		Console().ePopen("%s %s" % (SHOWIFRAME, BACKGROUND), lambda *args: None)
-		_log("nothing playing: plain background")
+		_log("no picture: plain background")
 	except Exception as e:
 		_log("background:", e)
+
+
+# ---------------------------------------------------------------- start-up progress bar
+
+BOOT_STEPS = tuple(range(40, 90, 5))  # boot/plugins_40.mvi ... plugins_85.mvi, "Loading plugins..."
+_monotonic = getattr(time, "monotonic", None) or (lambda: os.times()[4])  # Python 2: os.times()[4] never jumps
+
+
+def _showiframe(path):
+	"""Put a picture on the screen. showiframe hands it to the video decoder and returns straight away;
+	a copy of it keeps the decoder for about 0.2 s more."""
+	with open(os.devnull, "wb") as null:  # close_fds: it mustn't hold on to enigma2's devices (Python 2 keeps them by default)
+		if PY2:
+			subprocess.call([SHOWIFRAME, path], stdout=null, stderr=null, close_fds=True)
+		else:
+			subprocess.call([SHOWIFRAME, path], stdout=null, stderr=null, close_fds=True, timeout=5)
+
+
+def _showiframe_busy():
+	"""True while a showiframe still has the video decoder. (One that has ended but not been tidied away
+	yet - a zombie - holds nothing any more.)"""
+	try:
+		pids = [p for p in os.listdir("/proc") if p.isdigit()]
+	except OSError:
+		return False
+	for pid in pids:
+		try:
+			with open("/proc/%s/stat" % pid) as f:
+				stat = f.read()  # "1234 (showiframe) S 1 ..."
+		except (IOError, OSError):
+			continue
+		name, _, rest = stat.partition("(")[2].rpartition(")")
+		if name == "showiframe" and rest.split()[:1] != ["Z"]:
+			return True
+	return False
+
+
+def _wait_showiframe(limit):
+	"""Wait (at most limit seconds) until showiframe has let go of the video decoder: a second picture, or
+	the first channel, can't use it before then."""
+	until = _monotonic() + limit
+	while _showiframe_busy() and _monotonic() < until:
+		time.sleep(0.05)
+
+
+class BootProgress(object):
+	"""The start-up screen's progress bar. OpenPLi shows the first two pictures itself (10% when the box
+	is switched on, 30% when the TV interface starts); from when enigma2 loads Luma TV until the TV starts,
+	this moves the bar on by how long the last start-up took (OpenPLi's Tools.Profile keeps that). It runs
+	in a thread of its own because enigma2 draws nothing on the screen until start-up is over.
+
+	The thread only uses modules imported already: on Python 2 an import there would wait for enigma2's."""
+
+	def __init__(self, total, done):
+		self.total = total  # seconds the last start-up took
+		self.done = done  # how far through it this one is (0..1)
+		self.stop = threading.Event()
+		self.thread = threading.Thread(target=self.run, name="LumaTV start-up")
+		self.thread.daemon = True
+
+	def step(self, seconds):
+		"""The picture to show this many seconds after the thread started."""
+		percent = (self.done + seconds / self.total) * 100
+		return max([s for s in BOOT_STEPS if s <= percent] or [BOOT_STEPS[0]])
+
+	def run(self):
+		started = _monotonic()
+		shown = 0
+		try:
+			while not self.stop.is_set():
+				seconds = _monotonic() - started
+				step = self.step(seconds)
+				if step > shown:
+					_wait_showiframe(1.0)
+					picture = os.path.join(BOOT_DIR, "plugins_%d.mvi" % step)
+					if os.path.exists(picture) and not self.stop.is_set():
+						_showiframe(picture)
+					shown = step
+				if shown >= BOOT_STEPS[-1] or seconds > 180:
+					return
+				self.stop.wait(0.5)
+		except Exception as e:
+			print("[LumaTV] start-up progress:", e)
+
+	def finish(self):
+		"""Start-up is nearly over: "Starting the TV..." until the first channel shows."""
+		self.stop.set()
+		self.thread.join(2)
+		picture = os.path.join(BOOT_DIR, "tv.mvi")
+		try:
+			if os.path.exists(picture):
+				_wait_showiframe(1.0)
+				_showiframe(picture)
+		except Exception as e:
+			_log("start-up progress:", e)
+
+
+def _boot_progress_begin():
+	"""When enigma2 imports Luma TV: only while it is starting (Tools.Profile still has its file open),
+	with the start-up screen switched on."""
+	try:
+		from Tools import Profile
+	except ImportError:
+		return None
+	try:
+		if getattr(Profile, "profile_file", None) is None:
+			return None  # not start-up: Luma TV was loaded later
+		if not config.plugins.lumatv.bootlogo.value or not os.path.exists(SHOWIFRAME) or not os.path.isdir(BOOT_DIR):
+			return None
+		total = float(getattr(Profile, "total_time", 0) or 0)
+		if not 5 <= total <= 300:
+			total = 30.0  # no timings from the last start-up (the first one after installing OpenPLi)
+		since = time.time() - float(getattr(Profile, "profile_start", 0) or 0)
+		done = since / total if 0 <= since < 600 else 0.4
+		try:
+			from enigma import setSpinnerOnOff
+			setSpinnerOnOff(0)  # the bar shows it's busy: no wheel on top
+		except Exception:
+			pass
+		progress = BootProgress(total, done)
+		progress.thread.start()
+		return progress
+	except Exception as e:
+		_log("start-up progress:", e)
+		return None
 
 
 class ChannelSearch(object):
@@ -2915,6 +3136,9 @@ def _boot_watch(session, sref, until):
 	if playing_failed(session):
 		if first_channel()[0] != sref:
 			go_to_first_channel(session, u"the start-up channel can't be received here")
+			later(BOOT_WATCH, show_background, session)  # in case that one can't be received either
+		else:
+			show_background(session)
 		return
 	if time.time() < until:
 		later(2, _boot_watch, session, sref, until)
@@ -4560,7 +4784,7 @@ def open_look_settings(session, parent):
 			("Fit to screen", "", "buttons", "fit"),
 			("Picture", picture_text(), "tv", "picture"),
 			("Match the TV's picture size", _on_off(lc.match_tv.value), "buttons", "matchtv"),
-			("Luma TV start-up picture", _on_off(lc.bootlogo.value) if os.path.exists(BOOTLOGO) else "not on this box", "luma", "bootlogo"),
+			("Luma TV start-up screen", _on_off(lc.bootlogo.value) if os.path.exists(SHOWIFRAME) else "not on this box", "luma", "bootlogo"),
 			("Luma TV guide on GUIDE button", _on_off(lc.guide_button.value), "guide", "guidebutton"),
 			("Home menu on MENU button", _on_off(lc.home_menu.value), "home", "home"),
 			("Colour buttons in channel list", _on_off(lc.channel_buttons.value), "buttons", "buttons"),
@@ -4577,14 +4801,17 @@ def open_look_settings(session, parent):
 			_save(setting)
 			screen.refresh()
 		elif key == "bootlogo":
-			if not os.path.exists(BOOTLOGO):
-				_show(session, "This box doesn't use a start-up picture file, so it can't be changed.", 8)
+			if not os.path.exists(SHOWIFRAME):
+				_show(session, "This box can't show start-up pictures, so this can't be changed.", 8)
 				return
 			lc.bootlogo.value = not lc.bootlogo.value
 			_save(lc.bootlogo)
 			apply_bootlogo(lc.bootlogo.value)
 			screen.refresh()
-			_show(session, "You'll see the %s picture the next time the box starts." % ("Luma TV" if lc.bootlogo.value else "OpenPLi"), 5)
+			if lc.bootlogo.value:
+				_show(session, "The next time the box starts you'll see Luma TV's start-up screen, with a progress bar that says what the box is doing.", 6)
+			else:
+				_show(session, "The next time the box starts you'll see OpenPLi's start-up picture and its spinning wheel.", 6)
 		else:
 			setting = lc.channel_buttons if key == "buttons" else lc.home_menu
 			setting.value = not setting.value
@@ -4866,7 +5093,8 @@ def _patch_static_ip():
 	def suggested(self):
 		from Components.Network import iNetwork
 		gateway = self.gatewayConfigEntry.value if self.hasGatewayConfigEntry.value else iNetwork.getAdapterAttribute(self.iface, "gateway")
-		return default_dns(gateway, iNetwork.getNameservers() or resolv_nameservers())
+		# iNetwork.nameservers is there on every OpenPLi; getNameservers() isn't on 8.3
+		return default_dns(gateway, list(getattr(iNetwork, "nameservers", None) or []) or resolv_nameservers())
 
 	def createConfig(self, *args, **kwargs):
 		original_config(self, *args, **kwargs)
@@ -6019,6 +6247,9 @@ def _boot_fit():
 
 def sessionstart(reason, session=None, **kwargs):
 	if reason == 0 and session is not None:
+		progress, _boot_progress[0] = _boot_progress[0], None
+		if progress is not None:
+			progress.finish()  # "Starting the TV..."
 		try:
 			_fix_start_channel()  # before OpenPLi plays the start-up channel
 		except Exception as e:
@@ -6034,13 +6265,15 @@ def sessionstart(reason, session=None, **kwargs):
 		later(5, _boot_dns)
 		later(8, _boot_channels)
 		later(6, _boot_start_channel, session)  # not stuck on a channel that doesn't play here
-		later(20, show_background, session)  # nothing playing (no channels yet): not the "Starting up" picture
+		later(20, show_background, session)  # no channel playing (none yet): not "Starting the TV..."
 		later(BOOT_DELAY, _boot_check)
 		later(60, auto_match_tv, session)
 		later(BOOT_DELAY + 20, _offer_skin, session)
 		later(BOOT_DELAY + 45, _offer_easy_settings, session)
 		later(120, _boot_logos)
 		later(RECHECK_HOURS * 3600, _timer_check)
+		if progress is not None:
+			_wait_showiframe(1.0)  # the first channel needs the video decoder that showiframe borrows for a moment
 
 
 def open_menu(session, **kwargs):
@@ -6060,3 +6293,6 @@ def Plugins(**kwargs):
 		PluginDescriptor(name=NAME, description=description, where=PluginDescriptor.WHERE_MENU, fnc=menu_hook),
 		PluginDescriptor(name=NAME, description=description, where=PluginDescriptor.WHERE_PLUGINMENU, icon="plugin.png", fnc=open_menu),
 	]
+
+
+_boot_progress = [_boot_progress_begin()]  # the start-up progress bar, while enigma2 starts

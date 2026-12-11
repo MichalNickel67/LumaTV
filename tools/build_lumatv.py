@@ -34,7 +34,7 @@ open(p, "w", encoding="utf-8").write(t)
 shutil.copy(os.path.join(LUMA, "skin/skin.xml"), os.path.join(SKIN, "skin.xml"))
 open(os.path.join(SKIN, "version.txt"), "w").write(VERSION + "\n")
 open(os.path.join(SKIN, "README-LumaTV.txt"), "w").write(
-    "Luma TV %s - a modern TV-style skin for OpenPLi 8.x and 9.x\n"
+    "Luma TV %s - a modern TV-style skin for OpenPLi 8.3, 9.1, 9.2 and 10\n"
     "Switch on: Menu > Setup > System > GUI Settings > GUI Skin > LumaTV\n"
     "Updates:   Menu > Setup > Luma TV (GitHub or USB stick). The box also asks at start-up when GitHub has a newer version.\n"
     "Undo:      pick PLi-FullNightHD in the GUI Skin menu.\n\n"
@@ -54,6 +54,7 @@ os.makedirs(PLUG)
 for f in ("plugin.py", "__init__.py", "free_channels.txt", "countries.json", "changelog.json", "bootlogo.mvi", "background.mvi"):
     shutil.copy(os.path.join(LUMA, "plugin", f), os.path.join(PLUG, f))
 shutil.copytree(os.path.join(LUMA, "plugin", "icons"), os.path.join(PLUG, "icons"))
+shutil.copytree(os.path.join(LUMA, "plugin", "boot"), os.path.join(PLUG, "boot"))  # start-up screen (make_bootlogo.py)
 icon = Image.new("RGBA", (150, 60), (0, 0, 0, 0))
 d = ImageDraw.Draw(icon)
 d.rounded_rectangle([0, 0, 149, 59], radius=12, fill=(21, 30, 51, 255))

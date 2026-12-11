@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.11",
-  "date": "2026-12-07",
-  "notes": "Channels play on OpenPLi 8: Luma TV plays the channel itself (not a whole list), and flags, Countries and Categories work there too.",
+  "version": "1.4.12",
+  "date": "2026-12-11",
+  "notes": "A new start-up screen with a progress bar, and Luma TV works the same on OpenPLi 8.3, 9.1, 9.2 and 10.",
   "history": [
+    {
+      "version": "1.4.12",
+      "title": "A new start-up screen, the same on every OpenPLi"
+    },
     {
       "version": "1.4.11",
       "title": "Channels play on OpenPLi 8"
@@ -193,19 +197,19 @@
       "src": "plugin/background.mvi",
       "dest": "background.mvi",
       "base": "plugin",
-      "sha256": "dd9fdf1e743231a9de6b59b34c942d433653716170f189929e468ad86f7fa181"
+      "sha256": "aa80cb6a70e99b62fe9db7baba73aed95938b7e7911d31492be9f1c01cd14a14"
     },
     {
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "5aafe921f96598c4c10b5ff94ea4ae78a5fe9d5330a05a6b262e04cd30871241"
+      "sha256": "2827c318c3890fd17290faf5f4bb653337f46b0402ccdf37c301c99b896043c0"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "1d1a25c332df7278be6bccb2436f4bf7c1cc742cbd183a302dfcd793adbca2a0"
+      "sha256": "362661fb23b9eae17b23651265c455f55910a85bc15d87b3ba97a3f2f2a17e3e"
     },
     {
       "src": "plugin/countries.json",
@@ -223,7 +227,85 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "f0018484c805af50955548baad182868fbedb5204c702ede6cc9b48d5dfd2b44"
+      "sha256": "fe7ff70c9ee565d5c2899b8894c85375621aa697c52133d0ecf6e5795949ca4e"
+    },
+    {
+      "src": "plugin/boot/backdrop.mvi",
+      "dest": "boot/backdrop.mvi",
+      "base": "plugin",
+      "sha256": "597bdb4a050624a200afcbdd336d53c92de74c6438fee6234939523e9922d55b"
+    },
+    {
+      "src": "plugin/boot/plugins_40.mvi",
+      "dest": "boot/plugins_40.mvi",
+      "base": "plugin",
+      "sha256": "fbb4cc1a5e38adfbddcfad20b85bc990e9e94aa52f67d83e68beae0c5ab2ad72"
+    },
+    {
+      "src": "plugin/boot/plugins_45.mvi",
+      "dest": "boot/plugins_45.mvi",
+      "base": "plugin",
+      "sha256": "fbcc7fc3303e23fe88d5d4eca5f7b27a772402a9ae07162e589302d672178eb3"
+    },
+    {
+      "src": "plugin/boot/plugins_50.mvi",
+      "dest": "boot/plugins_50.mvi",
+      "base": "plugin",
+      "sha256": "5237d4833ad3f6b66f7337863ca2aecbd736d173e7b552bd2af6dd4dcc726a64"
+    },
+    {
+      "src": "plugin/boot/plugins_55.mvi",
+      "dest": "boot/plugins_55.mvi",
+      "base": "plugin",
+      "sha256": "dde172d5df8bc7caa36ad6ca58fc79a2c77591d330ca96ed915a9efdfbd0b49c"
+    },
+    {
+      "src": "plugin/boot/plugins_60.mvi",
+      "dest": "boot/plugins_60.mvi",
+      "base": "plugin",
+      "sha256": "7aba5032762d7934317f8cf56344a17e5fcb402350dddcbd5fd1715ab3e7e3df"
+    },
+    {
+      "src": "plugin/boot/plugins_65.mvi",
+      "dest": "boot/plugins_65.mvi",
+      "base": "plugin",
+      "sha256": "85f3b75db5a224e739ce64a06eccabc6f7770a69d3ca820da8e5d0e3a68898a9"
+    },
+    {
+      "src": "plugin/boot/plugins_70.mvi",
+      "dest": "boot/plugins_70.mvi",
+      "base": "plugin",
+      "sha256": "695e0f70d35a8c6510d5b8065f39a574aa348143dbeb1a36874584e063a59cda"
+    },
+    {
+      "src": "plugin/boot/plugins_75.mvi",
+      "dest": "boot/plugins_75.mvi",
+      "base": "plugin",
+      "sha256": "859e5029417da4547846ee3bcc9d8b5c75386dc6461e6f86a95c4227c6a98b53"
+    },
+    {
+      "src": "plugin/boot/plugins_80.mvi",
+      "dest": "boot/plugins_80.mvi",
+      "base": "plugin",
+      "sha256": "aa6f128add76c1e01886d1de1f90e01490b5a9523100ad62826699b2938e2332"
+    },
+    {
+      "src": "plugin/boot/plugins_85.mvi",
+      "dest": "boot/plugins_85.mvi",
+      "base": "plugin",
+      "sha256": "788f6a86ce3eaaba2d5ba524ff49a75a8dc9eafdc1c480edfee0b33a44f71213"
+    },
+    {
+      "src": "plugin/boot/tv.mvi",
+      "dest": "boot/tv.mvi",
+      "base": "plugin",
+      "sha256": "7f0c3176c50d482c4f4916a59e183b863032734d0378252c688e4ef5cdae524b"
+    },
+    {
+      "src": "plugin/boot/wait1.png",
+      "dest": "boot/wait1.png",
+      "base": "plugin",
+      "sha256": "0ac4f07beb5c3b4d89626e06ddb5aaa52f02337a459f10b4a1f2b79768955751"
     },
     {
       "src": "plugin/icons/all.png",

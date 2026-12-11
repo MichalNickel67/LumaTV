@@ -3,7 +3,7 @@
 A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), with a built-in updater.
 
 ## Install
-- **On any OpenPLi 8 or 9 box, from a USB stick:** download
+- **On any OpenPLi 8.3, 9.1, 9.2 or 10 box, from a USB stick:** download
   [lumatv_1.4.3_all.ipk](https://github.com/MichalNickel67/LumaTV/raw/main/releases/lumatv_1.4.3_all.ipk) straight onto the top level of a stick (not in a folder),
   or the [zip with instructions](https://github.com/MichalNickel67/LumaTV/raw/main/releases/LumaTV-USB-install.zip),
   and follow [INSTALL.md](INSTALL.md) (plug it in, Install extensions, restart, say Yes to the Luma TV look).
@@ -69,10 +69,10 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   satellites replaced). It searches free channels only unless a card or CI module can open paid ones. Then it plays a
   channel and offers the channel check. On a box that is set up it offers **Search** or **Find the satellite dish again**
   (which keeps the old settings if it finds nothing). Tuners on advanced settings, motorised dishes and FBC links are
-  left alone; the finder is called the way the box's OpenPLi version expects (8.x and 9.x differ). A box with only an
+  left alone; the finder is called the way the box's OpenPLi version expects (8.3, 9.1 and 9.2/10 differ). A box with only an
   aerial or cable tuner gets OpenPLi's Automatic scan.
-- **No channel playing** (a box without channels): the menus sit on Luma TV's plain background (`background.mvi`, made
-  by `tools/make_background.py`) instead of the start-up picture that says "Starting up".
+- **No channel playing** (a box without channels), or a start-up channel that can't be received: the menus sit on the
+  start-up screen's plain background (`background.mvi`, made by `tools/make_bootlogo.py`) instead of "Starting the TV...".
 - **OpenPLi's "Last Scanned" list** (it makes one after every scan, `lib/dvb/scan.cpp`) is taken out of the list of
   lists whenever Luma TV writes its lists; after a search the channel list is on one of Luma TV's countries.
 - **Channels that don't play here**: if the box starts on one (the check found it dead or with no picture, or couldn't
@@ -122,10 +122,32 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 - **Fit to screen** (Home menu) shrinks the whole picture until a frame shows on all four edges. The best fix is still the
   TV's own setting: Picture size / Aspect ratio > Just Scan, Screen Fit, Full Pixel, 1:1 or Original.
 
-## Start-up picture
-- Luma TV replaces OpenPLi's start-up picture (`/usr/share/bootlogo.mvi`) with its own, with the version in the bottom
-  right corner (`tools/make_bootlogo.py`, run by the build). The original is kept as
-  `bootlogo.mvi.openpli` and put back if **Luma TV settings > Screen and look > Luma TV start-up picture** is switched off.
+## Start-up screen
+The LumaTV logo with a progress bar and what the box is doing, the version in the bottom right corner. The pictures
+are single MPEG-2 frames made by `tools/make_bootlogo.py` (run by the build) and put on the screen with `showiframe`:
+
+| Picture | Bar | Text | Shown by |
+|---|---|---|---|
+| `/etc/enigma2/bootlogo.mvi` (`plugin/bootlogo.mvi`) | 10% | Starting the box... | OpenPLi's `bootlogo.sh`, when the box is switched on |
+| `/etc/enigma2/backdrop.mvi` (`plugin/boot/backdrop.mvi`) | 30% | Loading settings and channels... | OpenPLi's `enigma2.sh`, each time the TV interface starts |
+| `plugin/boot/plugins_40.mvi` ... `plugins_85.mvi` | 40-85% | Loading plugins... | Luma TV, from when enigma2 loads it |
+| `plugin/boot/tv.mvi` | 95% | Starting the TV... | Luma TV, at session start, before the first channel |
+
+- OpenPLi looks in `/etc/enigma2` before `/usr/share`, so none of its own files change (1.4.11 and older replaced
+  `/usr/share/bootlogo.mvi`; 1.4.12 puts OpenPLi's back from `bootlogo.mvi.openpli`). A picture something else had put
+  in `/etc/enigma2` is kept as `*.lumatv-kept` and put back; `lumatv_boot.json` records Luma TV's own, so only those
+  are ever removed.
+- enigma2 draws nothing until start-up is over, so the 40-85% pictures come from a thread started when enigma2 imports
+  the plugin, only while `Tools.Profile` still has its file open (that is, during start-up). It moves the bar by how
+  long the last start-up took (`Tools.Profile.total_time`), at most every half second, and only ever forwards. The
+  thread imports nothing (on Python 2 that would wait for enigma2's own imports).
+- `showiframe` returns at once but a copy of it keeps the video decoder for about 0.2 s, so Luma TV waits until that
+  copy has gone (`/proc/*/stat`) before the next picture and before the first channel plays.
+- OpenPLi's spinning wheel (`/usr/share/enigma2/skin_default/spinner/wait*.png`, drawn whenever enigma2 is busy for
+  2 s, so all through start-up) would sit on top of the bar: its pictures are moved to `spinner/openpli` and replaced
+  by one see-through dot, and `setSpinnerOnOff(0)` switches it off straight away. That hides the wheel at other times
+  too. After an OpenPLi update brings the wheel back, Luma TV swaps it again at the next start.
+- **Luma TV settings > Screen and look > Luma TV start-up screen** switched off puts all of OpenPLi's back.
 
 ## Updates
 - When the box starts, when it's switched on from standby, and every 6 hours while it's on, it reads `version.json`
@@ -158,10 +180,10 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Releasing an update
 1. Add the version to `plugin/changelog.json` (newest first, plain English).
-2. Build the package: `tools/build_lumatv.py <version>` (it also puts the version on the start-up picture).
+2. Build the package: `tools/build_lumatv.py <version>` (it also makes the start-up screen, with the version on it).
    The USB download (`releases/LumaTV-USB-install.zip`) doesn't need a new copy every time: a box installed from it
    offers the newest version as soon as it's online.
-3. Copy changed skin files into `skin/` and plugin files into `plugin/`.
+3. Copy changed skin files into `skin/` and plugin files into `plugin/` (with `plugin/boot/`).
 4. Run `tools/make_manifest.py <version> "<notes shown on the TV>"`. It lists every file under `skin/` and `plugin/`
    with its SHA-256 in `version.json`, plus the title of every version (`history`, from the changelog; boxes on 1.4.3
    or older show the notes instead):
@@ -172,17 +194,20 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
    The box downloads and checks every file before it writes anything, and only writes inside those two folders.
 5. Commit and push. Boxes ask about the update the next time they start.
 
-## OpenPLi 8 and 9
-Luma TV looks and works the same on both (the H11S runs 8.3 with Python 2.7, the H9S 9.2 with Python 3.9). Where
-they differ, Luma TV handles it:
+## OpenPLi 8.3, 9.1, 9.2 and 10
+openpli.org has 8.3, 9.1, 9.2 and the new unnumbered Scarthgap builds (OpenPLi 10, Python 3.12) for these boxes;
+Luma TV was checked against the source of each (`release-8.3`, `release-9.1`, `release-9.2`, `release-10.0`). The H11S
+runs 8.3 with Python 2.7, the H9S 9.2 with Python 3.9. Where they differ, Luma TV handles it:
 - **Channel list row height**: 9.x reads `itemHeight` on the channel list, 8.x only `serviceItemHeight` (without it
   OpenPLi 8 uses 28-pixel rows): `skin.xml` gives both. 8.x also ignores `sidesMargin`, `itemHeightTwoLine` and
   `serviceRemainingInfoFont` (small differences only).
 - **Rounded corners**: 8.x has no `cornerRadius`, so the LOCKED badge is a picture (`skin/menu/badge_locked.png`,
   drawn by `tools/make_switches.py`).
 - **Redrawing the channel list**: 8.x has no `redrawServiceList`; Luma TV does what it does (`setMode` and `resetRoot`).
-- **Satellite finder** (`Screens.AutoDiseqc`): 8.x takes (tuner, inputs, voltage/tone, DiSEqC-on-change), 9.x (tuner,
-  inputs, order); Luma TV looks at which one the box has.
+- **Satellite finder** (`Screens.AutoDiseqc`): 8.3 takes (tuner, inputs, voltage/tone, DiSEqC-on-change), 9.1 the same
+  plus the search order, 9.2 and 10 (tuner, inputs, order); Luma TV builds the call from the names the box's one takes
+  (before 1.4.12, 9.1 got 9.2's call and the finder didn't start).
+- **DNS servers** for a fixed IP: 8.3 has no `iNetwork.getNameservers()`; every version has `iNetwork.nameservers`.
 - **About this box**: 8.x has no `BoxInfo`; Luma TV uses what OpenPLi 8's own About screen uses.
 - **Python 2 and 3**: no f-strings, `nonlocal` or keyword-only arguments; text is decoded explicitly. On Python 2,
   text read from JSON or decoded from a file is `unicode`, and enigma2's C++ side refuses it: `eServiceReference`,
@@ -190,8 +215,14 @@ they differ, Luma TV handles it:
   everything handed to enigma2 goes through `_n()` (UTF-8 bytes on Python 2): channel references through `_ref()`,
   picture paths in `icon()`, and the texts of OpenPLi's MessageBox, ChoiceBox and VirtualKeyBoard in `open_screen()`.
   (1.4.9 and 1.4.10 missed this, and on OpenPLi 8 the flags, Countries, Categories and every Luma TV zap failed.)
-- Everything else Luma TV uses (skin attributes, renderers, converters, list templates, key maps, settings) was checked
-  against both versions' source.
+- Everything else Luma TV uses was checked against all four versions' source: the 111 imports, the settings it reads
+  and writes, the OpenPLi functions and screens it calls (and their arguments), skin attributes, renderers,
+  converters and the widget names of the screens it skins, the pictures the skin borrows from OpenPLi, the start-up
+  scripts and the spinning wheel. A widget a screen doesn't have is skipped with a log line on every version. Nothing
+  in the plugin was removed from or warns on Python 3.12.
+- **What can't be identical on 8.3**: OpenPLi 9 rewrote how the channel list draws its rows (`listboxservice.cpp`), so
+  on 8.3 the rows' spacing and the progress bars differ slightly. Everything Luma TV draws itself is the same. For a box
+  to look exactly like the others, put OpenPLi 9.2 on it (the H11S uses openpli.org's "Zgemma H11" image).
 
 ## Layout
 - `skin/skin.xml`: the Luma TV changes. It loads `skin_base.xml` (the full skin, inside the package) first, so anything defined here wins.
@@ -200,6 +231,7 @@ they differ, Luma TV handles it:
   before it builds a new one, so if building fails it wakes it again instead of leaving the remote dead.
 - `plugin/countries.json`: how free channels are sorted into countries and categories, and the country order.
 - `plugin/changelog.json`: the version history shown in What's new.
+- `plugin/bootlogo.mvi`, `plugin/background.mvi` and `plugin/boot/`: the start-up screen (`tools/make_bootlogo.py`).
 - `releases/`: full install packages.
 - `tools/`: the scripts that build the package, the icons and the logo pack.
 - Branch `logos`: the logo pack (`lumatv-logos-13e.tar.gz` and `pack.json`).

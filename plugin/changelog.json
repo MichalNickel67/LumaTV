@@ -1,5 +1,17 @@
 [
  {
+  "version": "1.4.12",
+  "date": "2026-12-11",
+  "title": "A new start-up screen, the same on every OpenPLi",
+  "changes": [
+   "A new start-up screen: the LumaTV logo with a progress bar that says what the box is doing - starting the box, loading settings and channels, loading plugins, starting the TV - instead of OpenPLi's spinning wheel. The bar moves along by how long the box took to start last time.",
+   "Luma TV's start-up pictures now go in /etc/enigma2, where OpenPLi looks first, so OpenPLi's own picture stays as it is. Switching off Luma TV settings > Screen and look > Luma TV start-up screen brings back OpenPLi's picture and its spinning wheel.",
+   "With the start-up screen on, OpenPLi's spinning wheel (its sign that it's busy) stays hidden at other times too.",
+   "If the channel the box starts on can't be received, \"Starting the TV...\" no longer stays on the screen: Luma TV's plain background shows instead.",
+   "Works the same on every OpenPLi on openpli.org: 8.3, 9.1, 9.2 and the new 10 (Scarthgap) builds. On 9.1 the dish finder in Search for channels couldn't start, and on 8.3 a fixed IP address could miss its DNS suggestion; both are fixed."
+  ]
+ },
+ {
   "version": "1.4.11",
   "date": "2026-12-07",
   "title": "Channels play on OpenPLi 8",
