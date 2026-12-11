@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.12",
+  "version": "1.4.13",
   "date": "2026-12-11",
-  "notes": "A new start-up screen with a progress bar, and Luma TV works the same on OpenPLi 8.3, 9.1, 9.2 and 10.",
+  "notes": "The start-up screen works on every box: no more lost picture on the H9S, a moving bar that reaches 100%, and question buttons lined up.",
   "history": [
+    {
+      "version": "1.4.13",
+      "title": "The start-up screen works on every box"
+    },
     {
       "version": "1.4.12",
       "title": "A new start-up screen, the same on every OpenPLi"
@@ -95,7 +99,7 @@
       "src": "skin/skin.xml",
       "dest": "skin.xml",
       "base": "skin",
-      "sha256": "5e4c3a8ac4c4c29a1ad0507d5917e80720cbbf07f11d62a1f68aa61d123c14f3"
+      "sha256": "02ade04beb64afbe3190ba8d6504e88861a533b9aaa6a3b052971257815e4141"
     },
     {
       "src": "skin/menu/badge_locked.png",
@@ -203,13 +207,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "2827c318c3890fd17290faf5f4bb653337f46b0402ccdf37c301c99b896043c0"
+      "sha256": "0e4e398c866afd9188bf23bd606a7ff65b6f2f5c08c260dee3e1f4ea1ce17bda"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "362661fb23b9eae17b23651265c455f55910a85bc15d87b3ba97a3f2f2a17e3e"
+      "sha256": "7448832a8e860d874d57a1f5658ff061f5202bb2adb26d192682294f9b074778"
     },
     {
       "src": "plugin/countries.json",
@@ -227,79 +231,79 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "fe7ff70c9ee565d5c2899b8894c85375621aa697c52133d0ecf6e5795949ca4e"
+      "sha256": "c3fb0661c5ed805178264ed230a87aebb7102852508b025e0c93148a06d23f53"
     },
     {
       "src": "plugin/boot/backdrop.mvi",
       "dest": "boot/backdrop.mvi",
       "base": "plugin",
-      "sha256": "597bdb4a050624a200afcbdd336d53c92de74c6438fee6234939523e9922d55b"
+      "sha256": "2328f3e21e4c0a616fa08e7c23bf3c8bdf063cd51758cf8829e53a48e106d0a9"
     },
     {
-      "src": "plugin/boot/plugins_40.mvi",
-      "dest": "boot/plugins_40.mvi",
+      "src": "plugin/boot/progress.sh",
+      "dest": "boot/progress.sh",
       "base": "plugin",
-      "sha256": "fbb4cc1a5e38adfbddcfad20b85bc990e9e94aa52f67d83e68beae0c5ab2ad72"
+      "sha256": "e5d6947bb7663b1bdd874ea8c5b5e5273a0a9d6d55e2358f3dc7cf4b70d73dd2"
     },
     {
-      "src": "plugin/boot/plugins_45.mvi",
-      "dest": "boot/plugins_45.mvi",
+      "src": "plugin/boot/ready_100.mvi",
+      "dest": "boot/ready_100.mvi",
       "base": "plugin",
-      "sha256": "fbcc7fc3303e23fe88d5d4eca5f7b27a772402a9ae07162e589302d672178eb3"
+      "sha256": "45e5d86d227ff905e0ac18a9936ea41a7eb8139a29399c19b0d47fa44718eac4"
     },
     {
-      "src": "plugin/boot/plugins_50.mvi",
-      "dest": "boot/plugins_50.mvi",
+      "src": "plugin/boot/step_35.mvi",
+      "dest": "boot/step_35.mvi",
       "base": "plugin",
-      "sha256": "5237d4833ad3f6b66f7337863ca2aecbd736d173e7b552bd2af6dd4dcc726a64"
+      "sha256": "74e9b4b10658ea69a6aac33b8bc1bdf80a6c9323e4f30cacde1134bf02659abf"
     },
     {
-      "src": "plugin/boot/plugins_55.mvi",
-      "dest": "boot/plugins_55.mvi",
+      "src": "plugin/boot/step_40.mvi",
+      "dest": "boot/step_40.mvi",
       "base": "plugin",
-      "sha256": "dde172d5df8bc7caa36ad6ca58fc79a2c77591d330ca96ed915a9efdfbd0b49c"
+      "sha256": "8bbe569756f3f47fc4271cb04f0c69b363c2737e1c1c8e2587f5c35baded563c"
     },
     {
-      "src": "plugin/boot/plugins_60.mvi",
-      "dest": "boot/plugins_60.mvi",
+      "src": "plugin/boot/step_45.mvi",
+      "dest": "boot/step_45.mvi",
       "base": "plugin",
-      "sha256": "7aba5032762d7934317f8cf56344a17e5fcb402350dddcbd5fd1715ab3e7e3df"
+      "sha256": "edade3d83d55ee57f7360bc01a9bfe5ae2e3839a69530289e820b36c12c3ecfe"
     },
     {
-      "src": "plugin/boot/plugins_65.mvi",
-      "dest": "boot/plugins_65.mvi",
+      "src": "plugin/boot/step_50.mvi",
+      "dest": "boot/step_50.mvi",
       "base": "plugin",
-      "sha256": "85f3b75db5a224e739ce64a06eccabc6f7770a69d3ca820da8e5d0e3a68898a9"
+      "sha256": "6b978e2745a66014ecef1d26a20d53f458491108e6d56756abc981abf59e513c"
     },
     {
-      "src": "plugin/boot/plugins_70.mvi",
-      "dest": "boot/plugins_70.mvi",
+      "src": "plugin/boot/step_55.mvi",
+      "dest": "boot/step_55.mvi",
       "base": "plugin",
-      "sha256": "695e0f70d35a8c6510d5b8065f39a574aa348143dbeb1a36874584e063a59cda"
+      "sha256": "24bc06ccb172a36d52f1f7707f628b1a47bc8208521b257ffe834784eac809ba"
     },
     {
-      "src": "plugin/boot/plugins_75.mvi",
-      "dest": "boot/plugins_75.mvi",
+      "src": "plugin/boot/step_60.mvi",
+      "dest": "boot/step_60.mvi",
       "base": "plugin",
-      "sha256": "859e5029417da4547846ee3bcc9d8b5c75386dc6461e6f86a95c4227c6a98b53"
+      "sha256": "b13924282e4f1245fb337c0a1d54635e071e11ad6438e376b7ab6a58aca736ec"
     },
     {
-      "src": "plugin/boot/plugins_80.mvi",
-      "dest": "boot/plugins_80.mvi",
+      "src": "plugin/boot/step_65.mvi",
+      "dest": "boot/step_65.mvi",
       "base": "plugin",
-      "sha256": "aa6f128add76c1e01886d1de1f90e01490b5a9523100ad62826699b2938e2332"
+      "sha256": "e2948df4caec261ed59e18a2b0b982ce73ae633a1d137b5bd18b1b488df14ad5"
     },
     {
-      "src": "plugin/boot/plugins_85.mvi",
-      "dest": "boot/plugins_85.mvi",
+      "src": "plugin/boot/step_70.mvi",
+      "dest": "boot/step_70.mvi",
       "base": "plugin",
-      "sha256": "788f6a86ce3eaaba2d5ba524ff49a75a8dc9eafdc1c480edfee0b33a44f71213"
+      "sha256": "19cf47df18b497b13349affaac46ade84b86d09088158ba88da90c9a2c54ae85"
     },
     {
-      "src": "plugin/boot/tv.mvi",
-      "dest": "boot/tv.mvi",
+      "src": "plugin/boot/tv_90.mvi",
+      "dest": "boot/tv_90.mvi",
       "base": "plugin",
-      "sha256": "7f0c3176c50d482c4f4916a59e183b863032734d0378252c688e4ef5cdae524b"
+      "sha256": "25380f41615819f73846f34a99bcb11019bcd21f906b44a4cb626ff49ccc56a9"
     },
     {
       "src": "plugin/boot/wait1.png",

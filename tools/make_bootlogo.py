@@ -8,8 +8,12 @@ The box shows these while it starts, one after the other. Each is a single MPEG-
 
   bootlogo.mvi            10%  Starting the box...                  OpenPLi's boot script, early in start-up
   boot/backdrop.mvi       30%  Loading settings and channels...    OpenPLi's enigma2 start script
-  boot/plugins_40..85     40-85%  Loading plugins...                LumaTV, while enigma2 loads its plugins
-  boot/tv.mvi             95%  Starting the TV...                   LumaTV, just before the first channel
+  boot/step_35..65     35-65%  Loading settings and channels...    boot/progress.sh, while enigma2 loads
+  boot/step_70.mvi        70%  Loading plugins...                   its settings (stopping before it sets
+                                                                    up the picture)
+  boot/tv_90.mvi          90%  Starting the TV...                   LumaTV, once the plugins are loaded
+  boot/ready_100.mvi     100%  Ready                                LumaTV, then a short pause before the
+                                                                    first channel
   background.mvi          the plain background (no logo) for when no channel is playing
   boot/wait1.png          one see-through dot that stands in for OpenPLi's spinning wheel (its busy
                           sign, which would sit on top of the progress bar during start-up)
@@ -41,10 +45,15 @@ LOGO_Y = 455                 # centre line of the moon and the name
 BAR_X0, BAR_X1, BAR_Y, BAR_H = 660, 1260, 640, 10
 TEXT_BASELINE = 704
 
+# OpenPLi shows the first two itself (bootlogo.sh at power-on, enigma2.sh as enigma2 starts); boot/progress.sh
+# moves the bar from 35% to 70% while enigma2 loads its settings; Luma TV shows 90% and 100% once the
+# plugins are loaded, just before the first channel.
 STAGES = [("bootlogo.mvi", 10, u"Starting the box…"),
           ("boot/backdrop.mvi", 30, u"Loading settings and channels…")]
-STAGES += [("boot/plugins_%d.mvi" % p, p, u"Loading plugins…") for p in range(40, 90, 5)]
-STAGES += [("boot/tv.mvi", 95, u"Starting the TV…")]
+STAGES += [("boot/step_%d.mvi" % p, p, u"Loading settings and channels…") for p in range(35, 70, 5)]
+STAGES += [("boot/step_70.mvi", 70, u"Loading plugins…"),
+           ("boot/tv_90.mvi", 90, u"Starting the TV…"),
+           ("boot/ready_100.mvi", 100, u"Ready")]
 
 
 def font(name, size):

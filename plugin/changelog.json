@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.4.13",
+  "date": "2026-12-11",
+  "title": "The start-up screen works on every box",
+  "changes": [
+   "Fixed: on a Zgemma H9S with OpenPLi 9.2, 1.4.12's start-up screen left the TV with no picture or sound until the box restarted. Its progress pictures reached the video decoder while the box was setting up the picture; now they never do.",
+   "The progress bar moves while the box loads its settings (35% to 70%), goes to 90% and 100% once everything is loaded, and holds for a moment before the first channel starts, so the box has settled.",
+   "If the first channel after a start has its signal but no picture, Luma TV gives that box the start-up screen without the moving bar and offers a restart, which brings the picture back. Switching the start-up screen off and on again gives the moving bar another go.",
+   "The buttons on question screens, like the update question, now line up with the text above them."
+  ]
+ },
+ {
   "version": "1.4.12",
   "date": "2026-12-11",
   "title": "A new start-up screen, the same on every OpenPLi",

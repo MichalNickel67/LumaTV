@@ -257,7 +257,8 @@
 		<widget name="InfoPixmap" pixmap="icons/input_info.png" position="110,190" size="80,80" alphatest="blend" zPosition="1"/>
 		<widget name="WarningPixmap" pixmap="icons/input_warning.png" position="110,190" size="80,80" alphatest="blend" zPosition="1"/>
 		<widget name="text" position="220,190" size="1580,500" font="Regular;36" foregroundColor="foreground" backgroundColor="secondBG" transparent="1" valign="top" zPosition="1"/>
-		<widget name="list" position="220,720" size="900,240" itemHeight="80" font="Medium;34" foregroundColor="foreground" foregroundColorSelected="#00FFFFFF" selectionPixmap="menu/sel_item_wide.png" textOffset="34,0" scrollbarMode="showNever" transparent="1" zPosition="1"/>
+		<!-- 1.4.13: 34 px further left, so the buttons' words (textOffset 34) line up with the message above -->
+		<widget name="list" position="186,720" size="900,240" itemHeight="80" font="Medium;34" foregroundColor="foreground" foregroundColorSelected="#00FFFFFF" selectionPixmap="menu/sel_item_wide.png" textOffset="34,0" scrollbarMode="showNever" transparent="1" zPosition="1"/>
 	</screen>
 
 	<screen name="AdapterSetup" position="fill" flags="wfNoBorder" backgroundColor="#100A0F1C">

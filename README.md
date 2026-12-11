@@ -71,8 +71,8 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   (which keeps the old settings if it finds nothing). Tuners on advanced settings, motorised dishes and FBC links are
   left alone; the finder is called the way the box's OpenPLi version expects (8.3, 9.1 and 9.2/10 differ). A box with only an
   aerial or cable tuner gets OpenPLi's Automatic scan.
-- **No channel playing** (a box without channels), or a start-up channel that can't be received: the menus sit on the
-  start-up screen's plain background (`background.mvi`, made by `tools/make_bootlogo.py`) instead of "Starting the TV...".
+- **No channel playing** (a box without channels): the menus sit on the start-up screen's plain background
+  (`background.mvi`, made by `tools/make_bootlogo.py`) instead of the start-up screen.
 - **OpenPLi's "Last Scanned" list** (it makes one after every scan, `lib/dvb/scan.cpp`) is taken out of the list of
   lists whenever Luma TV writes its lists; after a search the channel list is on one of Luma TV's countries.
 - **Channels that don't play here**: if the box starts on one (the check found it dead or with no picture, or couldn't
@@ -124,29 +124,47 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
 
 ## Start-up screen
 The LumaTV logo with a progress bar and what the box is doing, the version in the bottom right corner. The pictures
-are single MPEG-2 frames made by `tools/make_bootlogo.py` (run by the build) and put on the screen with `showiframe`:
+are single MPEG-2 frames made by `tools/make_bootlogo.py` (run by the build) and put on the screen with `showiframe`,
+which sends them through the video decoder the TV uses:
 
 | Picture | Bar | Text | Shown by |
 |---|---|---|---|
 | `/etc/enigma2/bootlogo.mvi` (`plugin/bootlogo.mvi`) | 10% | Starting the box... | OpenPLi's `bootlogo.sh`, when the box is switched on |
-| `/etc/enigma2/backdrop.mvi` (`plugin/boot/backdrop.mvi`) | 30% | Loading settings and channels... | OpenPLi's `enigma2.sh`, each time the TV interface starts |
-| `plugin/boot/plugins_40.mvi` ... `plugins_85.mvi` | 40-85% | Loading plugins... | Luma TV, from when enigma2 loads it |
-| `plugin/boot/tv.mvi` | 95% | Starting the TV... | Luma TV, at session start, before the first channel |
+| `/etc/enigma2/backdrop.mvi` (`plugin/boot/backdrop.mvi`) | 30% | Loading settings and channels... | OpenPLi's `enigma2.sh`, each time enigma2 starts |
+| `plugin/boot/step_35.mvi` ... `step_65.mvi` | 35-65% | Loading settings and channels... | `plugin/boot/progress.sh`, while enigma2 loads its settings |
+| `plugin/boot/step_70.mvi` | 70% | Loading plugins... | `progress.sh`, its last picture |
+| `plugin/boot/tv_90.mvi` | 90% | Starting the TV... | Luma TV, at session start |
+| `plugin/boot/ready_100.mvi` | 100% | Ready | Luma TV, then a pause of about 2 s before the first channel |
 
+- **When a picture may go to the decoder.** Only while nothing else touches it: before enigma2 starts, while it loads
+  its settings, and once its plugins are loaded but before the first channel. Not while enigma2 (`AVSwitch`) and its
+  Videomode plugin (`video_hw.setConfiguredMode()` when it's imported) set up the picture, and not right as the first
+  channel starts. 1.4.12 sent pictures from a thread all the way through start-up; on the H9S (OpenPLi 9.2, Python 3)
+  that left the box with no picture and no sound on any channel until it restarted. The H11S (OpenPLi 8.3) got away
+  with it: on Python 2 the thread can't start a program while enigma2 is importing a plugin.
+- **35-70%.** OpenPLi's `enigma2.sh` runs `/usr/bin/enigma2_pre_start.sh` just before enigma2. Luma TV puts its own
+  there (one that was already there is kept as `enigma2_pre_start.lumatv-kept` and still runs first), which starts
+  `progress.sh` in the background. That shows eight pictures spread over 80% of the time the last start-up took to
+  reach `AVSwitch` (from OpenPLi's `/etc/enigma2/profile`; 4-25 s, 6 s without), so it is done before enigma2 sets
+  up the picture. Its pid is in `/tmp/lumatv_progress.pid`; when enigma2 imports Luma TV (while it loads the
+  plugins) Luma TV stops it if it's still going.
+- **90%, 100% and the pause** come at session start, after every plugin is loaded and before the first channel:
+  90%, 1 s, 100%, then 1.8 s after `showiframe` has let go of the decoder (`/proc/*/stat`). Not when the box starts
+  into standby (a timer woke it), and not once enigma2 is running (`Tools.Profile` has closed its file).
+- **The picture check.** After a start with the moving bar, Luma TV checks the first channel for up to 45 s: if it
+  has its signal (tuner locked, a video stream, no tuning error) but no picture size for 15 s, the decoder is stuck.
+  Then the box gets the start-up screen without the moving bar (`"simple": true` in `/etc/enigma2/lumatv_boot.json`:
+  OpenPLi's two pictures only, no `enigma2_pre_start.sh`) and a restart is offered, which clears the decoder. The
+  setting then reads "On, without the moving bar"; switching it off and on gives the moving bar another go.
 - OpenPLi looks in `/etc/enigma2` before `/usr/share`, so none of its own files change (1.4.11 and older replaced
-  `/usr/share/bootlogo.mvi`; 1.4.12 puts OpenPLi's back from `bootlogo.mvi.openpli`). A picture something else had put
+  `/usr/share/bootlogo.mvi`; 1.4.12 put OpenPLi's back from `bootlogo.mvi.openpli`). A picture something else had put
   in `/etc/enigma2` is kept as `*.lumatv-kept` and put back; `lumatv_boot.json` records Luma TV's own, so only those
   are ever removed.
-- enigma2 draws nothing until start-up is over, so the 40-85% pictures come from a thread started when enigma2 imports
-  the plugin, only while `Tools.Profile` still has its file open (that is, during start-up). It moves the bar by how
-  long the last start-up took (`Tools.Profile.total_time`), at most every half second, and only ever forwards. The
-  thread imports nothing (on Python 2 that would wait for enigma2's own imports).
-- `showiframe` returns at once but a copy of it keeps the video decoder for about 0.2 s, so Luma TV waits until that
-  copy has gone (`/proc/*/stat`) before the next picture and before the first channel plays.
 - OpenPLi's spinning wheel (`/usr/share/enigma2/skin_default/spinner/wait*.png`, drawn whenever enigma2 is busy for
   2 s, so all through start-up) would sit on top of the bar: its pictures are moved to `spinner/openpli` and replaced
   by one see-through dot, and `setSpinnerOnOff(0)` switches it off straight away. That hides the wheel at other times
   too. After an OpenPLi update brings the wheel back, Luma TV swaps it again at the next start.
+- The plain background (`background.mvi`) goes up only when no channel is playing at all.
 - **Luma TV settings > Screen and look > Luma TV start-up screen** switched off puts all of OpenPLi's back.
 
 ## Updates
@@ -231,7 +249,8 @@ runs 8.3 with Python 2.7, the H9S 9.2 with Python 3.9. Where they differ, Luma T
   before it builds a new one, so if building fails it wakes it again instead of leaving the remote dead.
 - `plugin/countries.json`: how free channels are sorted into countries and categories, and the country order.
 - `plugin/changelog.json`: the version history shown in What's new.
-- `plugin/bootlogo.mvi`, `plugin/background.mvi` and `plugin/boot/`: the start-up screen (`tools/make_bootlogo.py`).
+- `plugin/bootlogo.mvi`, `plugin/background.mvi` and `plugin/boot/`: the start-up screen (pictures from
+  `tools/make_bootlogo.py`; `boot/progress.sh` moves the bar while enigma2 starts).
 - `releases/`: full install packages.
 - `tools/`: the scripts that build the package, the icons and the logo pack.
 - Branch `logos`: the logo pack (`lumatv-logos-13e.tar.gz` and `pack.json`).
