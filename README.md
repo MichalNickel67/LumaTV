@@ -123,39 +123,47 @@ A modern TV-style interface for OpenPLi satellite boxes (Zgemma H9S / H11S), wit
   TV's own setting: Picture size / Aspect ratio > Just Scan, Screen Fit, Full Pixel, 1:1 or Original.
 
 ## Start-up screen
-The LumaTV logo with a progress bar and what the box is doing, the version in the bottom right corner. The pictures
-are single MPEG-2 frames made by `tools/make_bootlogo.py` (run by the build) and put on the screen with `showiframe`,
-which sends them through the video decoder the TV uses:
+The LumaTV logo with a progress bar and what the box is doing, the version in the bottom right corner, all made by
+`tools/make_bootlogo.py` (run by the build). The first two are single MPEG-2 frames that OpenPLi itself puts through
+the video decoder with `showiframe`; everything after that is drawn on the menu layer (`/dev/fb0`) over the logo:
 
-| Picture | Bar | Text | Shown by |
-|---|---|---|---|
-| `/etc/enigma2/bootlogo.mvi` (`plugin/bootlogo.mvi`) | 10% | Starting the box... | OpenPLi's `bootlogo.sh`, when the box is switched on |
-| `/etc/enigma2/backdrop.mvi` (`plugin/boot/backdrop.mvi`) | 30% | Loading settings and channels... | OpenPLi's `enigma2.sh`, each time enigma2 starts |
-| `plugin/boot/step_35.mvi` ... `step_65.mvi` | 35-65% | Loading settings and channels... | `plugin/boot/progress.sh`, while enigma2 loads its settings |
-| `plugin/boot/step_70.mvi` | 70% | Loading plugins... | `progress.sh`, its last picture |
-| `plugin/boot/tv_90.mvi` | 90% | Starting the TV... | Luma TV, at session start |
-| `plugin/boot/ready_100.mvi` | 100% | Ready | Luma TV, then a pause of about 2 s before the first channel |
+| What | Bar | Shown by |
+|---|---|---|
+| `/etc/enigma2/bootlogo.mvi` (`plugin/bootlogo.mvi`) | 10%, Starting the box... | OpenPLi's `bootlogo.sh`, when the box is switched on |
+| `/etc/enigma2/backdrop.mvi` (`plugin/boot/backdrop.mvi`) | none: the logo | OpenPLi's `enigma2.sh`, each time enigma2 starts |
+| `plugin/boot/bar.pack` (one strip a percent) | 10-100%, a percent at a time | `plugin/boot/progress.py`, on the menu layer |
 
-- **When a picture may go to the decoder.** Only while nothing else touches it: before enigma2 starts, while it loads
-  its settings, and once its plugins are loaded but before the first channel. Not while enigma2 (`AVSwitch`) and its
-  Videomode plugin (`video_hw.setConfiguredMode()` when it's imported) set up the picture, and not right as the first
-  channel starts. 1.4.12 sent pictures from a thread all the way through start-up; on the H9S (OpenPLi 9.2, Python 3)
-  that left the box with no picture and no sound on any channel until it restarted. The H11S (OpenPLi 8.3) got away
-  with it: on Python 2 the thread can't start a program while enigma2 is importing a plugin.
-- **35-70%.** OpenPLi's `enigma2.sh` runs `/usr/bin/enigma2_pre_start.sh` just before enigma2. Luma TV puts its own
-  there (one that was already there is kept as `enigma2_pre_start.lumatv-kept` and still runs first), which starts
-  `progress.sh` in the background. That shows eight pictures spread over 80% of the time the last start-up took to
-  reach `AVSwitch` (from OpenPLi's `/etc/enigma2/profile`; 4-25 s, 6 s without), so it is done before enigma2 sets
-  up the picture. Its pid is in `/tmp/lumatv_progress.pid`; when enigma2 imports Luma TV (while it loads the
-  plugins) Luma TV stops it if it's still going.
-- **90%, 100% and the pause** come at session start, after every plugin is loaded and before the first channel:
-  90%, 1 s, 100%, then 1.8 s after `showiframe` has let go of the decoder (`/proc/*/stat`). Not when the box starts
-  into standby (a timer woke it), and not once enigma2 is running (`Tools.Profile` has closed its file).
-- **The picture check.** After a start with the moving bar, Luma TV checks the first channel for up to 45 s: if it
-  has its signal (tuner locked, a video stream, no tuning error) but no picture size for 15 s, the decoder is stuck.
-  Then the box gets the start-up screen without the moving bar (`"simple": true` in `/etc/enigma2/lumatv_boot.json`:
-  OpenPLi's two pictures only, no `enigma2_pre_start.sh`) and a restart is offered, which clears the decoder. The
-  setting then reads "On, without the moving bar"; switching it off and on gives the moving bar another go.
+- **Why the menu layer.** On the Zgemma boxes every new picture through the decoder blanks the screen for about a
+  second (1.4.13's steps flashed black and stuck), and on the H9S (OpenPLi 9.2) pictures sent while enigma2 set up the
+  picture left it with no picture or sound until a restart (1.4.12). The menu layer changes as often as it likes
+  and never touches the decoder; Luma TV sends nothing to the decoder during start-up.
+- **The strips** are rows 620-719 of a 1920 x 1080 screen as raw 32-bit BGRA, the way enigma2 keeps `/dev/fb0`,
+  each zlib-compressed and all 91 in one file (a line `LUMABAR 1`, a line of `percent:offset:length`, then the data),
+  so an update fetches one file, not 91. The track, the bar and the letters are solid; only the glow and soft edges are see-through, with the
+  colour multiplied by the alpha as enigma2's own blending leaves it, so the bar looks the same whichever way a box
+  mixes the menu layer with the picture (at worst the glow is a little fainter).
+- **progress.py.** OpenPLi's `enigma2.sh` runs `/usr/bin/enigma2_pre_start.sh` just before enigma2. Luma TV puts its
+  own there (one that was already there is kept as `enigma2_pre_start.lumatv-kept` and still runs first), which
+  starts `progress.py` in the background with `python3` (OpenPLi 9 and 10) or `python` (8.3); the hook 1.4.13 put
+  there starts `boot/progress.sh`, which now hands over to `progress.py`, so the first start after an update has the
+  new bar too. It draws only if the picture `enigma2.sh` put up (its first find of `/etc/enigma2/backdrop.mvi`,
+  `/etc/enigma2/bootlogo.mvi`, `/usr/share/bootlogo.mvi`) is Luma TV's logo without a bar: after installing over an
+  older Luma TV by hand, that start shows the old picture alone rather than two bars. It waits for enigma2 to open
+  `/dev/fb0` and set it up, then draws only while the screen is 1920 wide at 32 bits a pixel: into the display
+  memory as enigma2 does (mapped), then `FBIO_BLIT`, enigma2's way of putting its drawing on the screen (the Zgemma
+  boxes show nothing drawn until then). The bar carries on from the bootlogo's 10% towards 90% over the time the last
+  start-up took from enigma2 starting to session start (`/etc/enigma2/lumatv_boot_time`, `cold` and `restart`, which
+  Luma TV writes at each session start; else OpenPLi's `/etc/enigma2/profile`; else 25 s), slowing down near the end
+  rather than stopping. Its pid is in `/tmp/lumatv_progress.pid`; a second one (enigma2 restarted after a crash)
+  stops the first.
+- **100% and the pause.** At session start, after every plugin is loaded and before the first channel, Luma TV
+  writes `/tmp/lumatv_boot_done`; `progress.py` runs quickly to 100% "Ready" and writes `/tmp/lumatv_boot_ready`;
+  Luma TV holds it 2.5 s (about 3 s from session start in all) and stops the script if it's still there. Not when the
+  box starts into standby (a timer woke it). enigma2's first paint of its own screens covers the whole screen, bar and
+  all (Luma TV also marks the whole desktop to be painted).
+- **It never draws over enigma2.** `progress.py` stops without drawing more when enigma2 finishes starting without
+  Luma TV (`/etc/enigma2/profile` is emptied as enigma2 starts and written as it finishes), when what it drew is no
+  longer there (row 640 read back: enigma2 has drawn), when enigma2 stops, or after 3 minutes.
 - OpenPLi looks in `/etc/enigma2` before `/usr/share`, so none of its own files change (1.4.11 and older replaced
   `/usr/share/bootlogo.mvi`; 1.4.12 put OpenPLi's back from `bootlogo.mvi.openpli`). A picture something else had put
   in `/etc/enigma2` is kept as `*.lumatv-kept` and put back; `lumatv_boot.json` records Luma TV's own, so only those
@@ -249,8 +257,8 @@ runs 8.3 with Python 2.7, the H9S 9.2 with Python 3.9. Where they differ, Luma T
   before it builds a new one, so if building fails it wakes it again instead of leaving the remote dead.
 - `plugin/countries.json`: how free channels are sorted into countries and categories, and the country order.
 - `plugin/changelog.json`: the version history shown in What's new.
-- `plugin/bootlogo.mvi`, `plugin/background.mvi` and `plugin/boot/`: the start-up screen (pictures from
-  `tools/make_bootlogo.py`; `boot/progress.sh` moves the bar while enigma2 starts).
+- `plugin/bootlogo.mvi`, `plugin/background.mvi` and `plugin/boot/`: the start-up screen (pictures and bar strips
+  from `tools/make_bootlogo.py`; `boot/progress.py` draws the bar while enigma2 starts).
 - `releases/`: full install packages.
 - `tools/`: the scripts that build the package, the icons and the logo pack.
 - Branch `logos`: the logo pack (`lumatv-logos-13e.tar.gz` and `pack.json`).

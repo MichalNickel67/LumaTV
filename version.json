@@ -1,9 +1,13 @@
 {
   "name": "Luma TV",
-  "version": "1.4.13",
-  "date": "2026-12-11",
-  "notes": "The start-up screen works on every box: no more lost picture on the H9S, a moving bar that reaches 100%, and question buttons lined up.",
+  "version": "1.4.14",
+  "date": "2026-12-12",
+  "notes": "A smooth start-up bar: it fills a percent at a time from 10% to 100% over the LumaTV logo, with no black flashes.",
   "history": [
+    {
+      "version": "1.4.14",
+      "title": "A smooth start-up bar"
+    },
     {
       "version": "1.4.13",
       "title": "The start-up screen works on every box"
@@ -207,13 +211,13 @@
       "src": "plugin/bootlogo.mvi",
       "dest": "bootlogo.mvi",
       "base": "plugin",
-      "sha256": "0e4e398c866afd9188bf23bd606a7ff65b6f2f5c08c260dee3e1f4ea1ce17bda"
+      "sha256": "eeaf29cae2e84686d0ba1f53d2fdad51f5c43d530d25cbf24fb54f0cdec61b73"
     },
     {
       "src": "plugin/changelog.json",
       "dest": "changelog.json",
       "base": "plugin",
-      "sha256": "7448832a8e860d874d57a1f5658ff061f5202bb2adb26d192682294f9b074778"
+      "sha256": "86c52e04b37794afc08d21424ad15d2c0bc34e973633a7c3844461f62d5fba6d"
     },
     {
       "src": "plugin/countries.json",
@@ -231,79 +235,31 @@
       "src": "plugin/plugin.py",
       "dest": "plugin.py",
       "base": "plugin",
-      "sha256": "c3fb0661c5ed805178264ed230a87aebb7102852508b025e0c93148a06d23f53"
+      "sha256": "16691410f5536d123c3278a392efdba985349c803ad3ee4817523c82b90c9c6d"
     },
     {
       "src": "plugin/boot/backdrop.mvi",
       "dest": "boot/backdrop.mvi",
       "base": "plugin",
-      "sha256": "2328f3e21e4c0a616fa08e7c23bf3c8bdf063cd51758cf8829e53a48e106d0a9"
+      "sha256": "0cafc2e5296c65340673130c2fe82f7105fc23644639f40b4026374f250bab3a"
+    },
+    {
+      "src": "plugin/boot/bar.pack",
+      "dest": "boot/bar.pack",
+      "base": "plugin",
+      "sha256": "d92800e9b65757430546fcf7cd2b0afbb3dd6cb0678998df54d19b0d0297c948"
+    },
+    {
+      "src": "plugin/boot/progress.py",
+      "dest": "boot/progress.py",
+      "base": "plugin",
+      "sha256": "441c5c737c4b49b78882498be356b13aea4e1bd6b1a0627ca7e6641351cf76ce"
     },
     {
       "src": "plugin/boot/progress.sh",
       "dest": "boot/progress.sh",
       "base": "plugin",
-      "sha256": "e5d6947bb7663b1bdd874ea8c5b5e5273a0a9d6d55e2358f3dc7cf4b70d73dd2"
-    },
-    {
-      "src": "plugin/boot/ready_100.mvi",
-      "dest": "boot/ready_100.mvi",
-      "base": "plugin",
-      "sha256": "45e5d86d227ff905e0ac18a9936ea41a7eb8139a29399c19b0d47fa44718eac4"
-    },
-    {
-      "src": "plugin/boot/step_35.mvi",
-      "dest": "boot/step_35.mvi",
-      "base": "plugin",
-      "sha256": "74e9b4b10658ea69a6aac33b8bc1bdf80a6c9323e4f30cacde1134bf02659abf"
-    },
-    {
-      "src": "plugin/boot/step_40.mvi",
-      "dest": "boot/step_40.mvi",
-      "base": "plugin",
-      "sha256": "8bbe569756f3f47fc4271cb04f0c69b363c2737e1c1c8e2587f5c35baded563c"
-    },
-    {
-      "src": "plugin/boot/step_45.mvi",
-      "dest": "boot/step_45.mvi",
-      "base": "plugin",
-      "sha256": "edade3d83d55ee57f7360bc01a9bfe5ae2e3839a69530289e820b36c12c3ecfe"
-    },
-    {
-      "src": "plugin/boot/step_50.mvi",
-      "dest": "boot/step_50.mvi",
-      "base": "plugin",
-      "sha256": "6b978e2745a66014ecef1d26a20d53f458491108e6d56756abc981abf59e513c"
-    },
-    {
-      "src": "plugin/boot/step_55.mvi",
-      "dest": "boot/step_55.mvi",
-      "base": "plugin",
-      "sha256": "24bc06ccb172a36d52f1f7707f628b1a47bc8208521b257ffe834784eac809ba"
-    },
-    {
-      "src": "plugin/boot/step_60.mvi",
-      "dest": "boot/step_60.mvi",
-      "base": "plugin",
-      "sha256": "b13924282e4f1245fb337c0a1d54635e071e11ad6438e376b7ab6a58aca736ec"
-    },
-    {
-      "src": "plugin/boot/step_65.mvi",
-      "dest": "boot/step_65.mvi",
-      "base": "plugin",
-      "sha256": "e2948df4caec261ed59e18a2b0b982ce73ae633a1d137b5bd18b1b488df14ad5"
-    },
-    {
-      "src": "plugin/boot/step_70.mvi",
-      "dest": "boot/step_70.mvi",
-      "base": "plugin",
-      "sha256": "19cf47df18b497b13349affaac46ade84b86d09088158ba88da90c9a2c54ae85"
-    },
-    {
-      "src": "plugin/boot/tv_90.mvi",
-      "dest": "boot/tv_90.mvi",
-      "base": "plugin",
-      "sha256": "25380f41615819f73846f34a99bcb11019bcd21f906b44a4cb626ff49ccc56a9"
+      "sha256": "7ce79bb722b0559e287546ac698e21a0d0bfea5d49ea3f1c56680783c0127813"
     },
     {
       "src": "plugin/boot/wait1.png",

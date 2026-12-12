@@ -1,5 +1,16 @@
 [
  {
+  "version": "1.4.14",
+  "date": "2026-12-11",
+  "title": "A smooth start-up bar",
+  "changes": [
+   "The start-up progress bar now fills smoothly, a percent at a time, from the 10% of the first picture all the way to 100%, with no black flashes in between.",
+   "The bar is drawn on the menu layer, on top of the LumaTV logo, instead of being sent as pictures to the video decoder. That is what made the screen go black for a second at each step, so the bar no longer jumps from one step to the next.",
+   "The bar keeps moving, more slowly, if the box takes longer than last time, and runs quickly to 100% once everything is loaded. It then holds at Ready for a moment before the first channel starts.",
+   "Luma TV no longer needs to check the first channel for a picture after a start, as nothing goes to the video decoder during start-up any more."
+  ]
+ },
+ {
   "version": "1.4.13",
   "date": "2026-12-11",
   "title": "The start-up screen works on every box",

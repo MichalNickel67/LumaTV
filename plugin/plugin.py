@@ -39,7 +39,6 @@ import os
 import re
 import signal
 import socket
-import subprocess
 import sys
 import tarfile
 import threading
@@ -1435,13 +1434,13 @@ def apply_bootlogo(on):
 			done = False
 	_save_boot_state(state)
 	_apply_spinner(on)
-	_apply_pre_start(on and not state.get("simple"))
-	for name in OLD_BOOT_FILES:  # 1.4.12's progress pictures
+	_apply_pre_start(on)
+	for name in OLD_BOOT_FILES:  # 1.4.12's and 1.4.13's progress pictures
 		try:
 			os.remove(os.path.join(BOOT_DIR, name))
 		except OSError:
 			pass
-	_log("start-up screen:", ("Luma TV" + (" (no moving bar)" if state.get("simple") else "")) if on and done else "OpenPLi")
+	_log("start-up screen:", "Luma TV" if on and done else "OpenPLi")
 	return on and done
 
 
@@ -2341,28 +2340,30 @@ def show_background(session):
 
 # ---------------------------------------------------------------- start-up progress bar
 #
-# showiframe puts a picture on the screen through the video decoder that the TV uses. That is safe
-# while nothing else touches the decoder: before enigma2 starts (OpenPLi's own bootlogo.sh and
-# enigma2.sh), while it loads its settings, and once its plugins are loaded but before the first
-# channel. It isn't safe while enigma2 and its Videomode plugin set up the picture, or right as the
-# first channel starts: on a Zgemma H9S (OpenPLi 9.2) Luma TV 1.4.12's pictures at those moments left
-# the box with no picture or sound until it restarted. So:
-#   10%      OpenPLi's bootlogo.sh, when the box is switched on (/etc/enigma2/bootlogo.mvi)
-#   30%      OpenPLi's enigma2.sh, as enigma2 starts (/etc/enigma2/backdrop.mvi)
-#   35-70%   boot/progress.sh, started by /usr/bin/enigma2_pre_start.sh, while enigma2 loads its
-#            settings; it stops before enigma2 sets up the picture
-#   90, 100% Luma TV, once the plugins are loaded, then a pause before the first channel
-# After that Luma TV checks that the first channel has a picture. If it hasn't, this box gets the
-# start-up screen without the moving bar (just OpenPLi's two pictures) and a restart is offered.
+# 10%      OpenPLi's bootlogo.sh, when the box is switched on (/etc/enigma2/bootlogo.mvi)
+# the logo OpenPLi's enigma2.sh, as enigma2 starts (/etc/enigma2/backdrop.mvi)
+# 10-100%  boot/progress.py, started by /usr/bin/enigma2_pre_start.sh, draws the bar on the on-screen
+#          display layer (/dev/fb0) over the logo, by the time the last start-up took; at session start
+#          Luma TV tells it to run to 100%, waits for that, then holds it a moment. The first paint of
+#          enigma2's own screens clears it.
+# The first two go through the video decoder (showiframe), as OpenPLi's own start-up pictures always
+# have. Luma TV 1.4.12 and 1.4.13 also showed the steps that way: on these Zgemma boxes every new picture
+# blanks the screen for about a second, and on the H9S (OpenPLi 9.2) pictures sent while enigma2 set up
+# the picture left it with no picture or sound until it restarted. The display layer has neither problem.
 
 PRE_START = "/usr/bin/enigma2_pre_start.sh"  # OpenPLi's enigma2.sh runs this just before enigma2
 PRE_START_KEPT = "/usr/bin/enigma2_pre_start.lumatv-kept"  # one that was there before Luma TV's
 PRE_START_MARK = "# Luma TV start-up screen"
-PROGRESS_PID = "/tmp/lumatv_progress.pid"  # boot/progress.sh while it runs
-BOOT_HOLD = 1.8  # seconds at 100% (after showiframe has finished) before the first channel
-PICTURE_WAIT = 15  # seconds a channel may have its signal but no picture before it counts as stuck
-OLD_BOOT_FILES = ["plugins_%d.mvi" % p for p in range(40, 90, 5)] + ["tv.mvi"]  # 1.4.12's
-_boot_used = [False]  # Luma TV's pictures went to the decoder in this start-up
+PROGRESS_PID = "/tmp/lumatv_progress.pid"  # boot/progress.py while it runs
+BOOT_DONE = "/tmp/lumatv_boot_done"  # Luma TV to progress.py: start-up is done, on to 100%
+BOOT_READY = "/tmp/lumatv_boot_ready"  # progress.py to Luma TV: 100% is up
+BOOT_TIMES = os.path.join(E2, "lumatv_boot_time")  # how long start-up took: "cold 21.4" and "restart 14.9"
+BOOT_HOLD = 2.5  # seconds at 100% before the first channel (about 3 s from session start in all)
+OLD_BOOT_FILES = (["plugins_%d.mvi" % p for p in range(40, 90, 5)] + ["tv.mvi"]  # 1.4.12's
+	+ ["step_%d.mvi" % p for p in range(35, 75, 5)] + ["tv_90.mvi", "ready_100.mvi"])  # 1.4.13's
+# (1.4.13's boot/progress.sh stays: the enigma2_pre_start.sh it put in /usr/bin starts it on the first start after
+# an update, and it hands over to progress.py)
+_monotonic = getattr(time, "monotonic", None) or (lambda: os.times()[4])  # Python 2: os.times()[4] never jumps
 
 
 def _pre_start_text():
@@ -2370,12 +2371,17 @@ def _pre_start_text():
 		"%s: the progress bar while enigma2 starts. Put here by Luma TV\n"
 		"# (Luma TV settings > Screen and look > Luma TV start-up screen); switching that off takes it away.\n"
 		"[ -x %s ] && %s\n"
-		"[ -f %s/progress.sh ] && /bin/sh %s/progress.sh </dev/null >/dev/null 2>&1 &\n"
+		"for py in /usr/bin/python3 /usr/bin/python; do\n"
+		"\tif [ -x $py ] && [ -f %s/progress.py ]; then\n"
+		"\t\t$py %s/progress.py </dev/null >/dev/null 2>&1 &\n"
+		"\t\tbreak\n"
+		"\tfi\n"
+		"done\n"
 		"exit 0\n") % (PRE_START_MARK, PRE_START_KEPT, PRE_START_KEPT, BOOT_DIR, BOOT_DIR)
 
 
 def _apply_pre_start(on):
-	"""Luma TV's enigma2_pre_start.sh (it starts boot/progress.sh), or whatever was there before."""
+	"""Luma TV's enigma2_pre_start.sh (it starts boot/progress.py), or whatever was there before."""
 	try:
 		now = None
 		if os.path.exists(PRE_START):
@@ -2399,70 +2405,35 @@ def _apply_pre_start(on):
 		_log("start-up progress bar:", e)
 
 
-def _stop_progress_animator():
-	"""Stop boot/progress.sh if it's still going (this start-up was quicker than the last)."""
+def _progress_pid():
+	"""boot/progress.py's process id while it's drawing the bar, else 0."""
 	try:
 		with open(PROGRESS_PID) as f:
 			pid = int(f.read().strip() or 0)
-	except (IOError, OSError, ValueError):
-		return False
-	running = False
-	try:
 		with open("/proc/%d/cmdline" % pid) as f:
-			running = "progress.sh" in f.read()
-	except (IOError, OSError):
-		pass
-	if running:
+			return pid if "progress.py" in f.read() else 0
+	except (IOError, OSError, ValueError):
+		return 0
+
+
+def _progress_running():
+	return _progress_pid() > 0
+
+
+def _stop_progress_animator():
+	"""Stop boot/progress.py if it's still going."""
+	pid = _progress_pid()
+	if pid:
 		try:
 			os.kill(pid, signal.SIGTERM)
 			_log("start-up: stopped the progress bar's script, which was still going")
 		except OSError:
-			running = False
+			pid = 0
 	try:
 		os.remove(PROGRESS_PID)
 	except OSError:
 		pass
-	return running
-
-
-_monotonic = getattr(time, "monotonic", None) or (lambda: os.times()[4])  # Python 2: os.times()[4] never jumps
-
-
-def _showiframe(path):
-	"""Put a picture on the screen. showiframe hands it to the video decoder and returns straight away;
-	a copy of it keeps the decoder for about 0.2 s more."""
-	with open(os.devnull, "wb") as null:  # close_fds: it mustn't hold on to enigma2's devices (Python 2 keeps them by default)
-		if PY2:
-			subprocess.call([SHOWIFRAME, path], stdout=null, stderr=null, close_fds=True)
-		else:
-			subprocess.call([SHOWIFRAME, path], stdout=null, stderr=null, close_fds=True, timeout=5)
-
-
-def _showiframe_busy():
-	"""True while a showiframe still has the video decoder. (One that has ended but not been tidied away
-	yet - a zombie - holds nothing any more.)"""
-	try:
-		pids = [p for p in os.listdir("/proc") if p.isdigit()]
-	except OSError:
-		return False
-	for pid in pids:
-		try:
-			with open("/proc/%s/stat" % pid) as f:
-				stat = f.read()  # "1234 (showiframe) S 1 ..."
-		except (IOError, OSError):
-			continue
-		name, _, rest = stat.partition("(")[2].rpartition(")")
-		if name == "showiframe" and rest.split()[:1] != ["Z"]:
-			return True
-	return False
-
-
-def _wait_showiframe(limit):
-	"""Wait (at most limit seconds) until showiframe has let go of the video decoder: a second picture, or
-	the first channel, can't use it before then."""
-	until = _monotonic() + limit
-	while _showiframe_busy() and _monotonic() < until:
-		time.sleep(0.05)
+	return pid > 0
 
 
 def _starting_up():
@@ -2483,19 +2454,42 @@ def _starting_in_standby():
 		return False
 
 
-def _boot_moving():
-	"""The moving progress bar is on for this box (not just OpenPLi's two pictures)."""
-	return config.plugins.lumatv.bootlogo.value and not _boot_state().get("simple")
+def _enigma2_age():
+	"""(seconds since this enigma2 started, True if the box had only just been switched on then)."""
+	try:
+		with open("/proc/uptime") as f:
+			uptime = float(f.read().split()[0])
+		with open("/proc/self/stat") as f:
+			started = int(f.read().rpartition(")")[2].split()[19]) / float(os.sysconf("SC_CLK_TCK"))
+	except (IOError, OSError, ValueError, IndexError, AttributeError):
+		return None, None
+	return uptime - started, started < 120
+
+
+def _note_boot_time():
+	"""How long this start-up took to get here, for the next one's bar (boot/progress.py reads it)."""
+	age, cold = _enigma2_age()
+	if age is None or not 3 <= age <= 300:
+		return
+	times = {}
+	try:
+		with open(BOOT_TIMES) as f:
+			for line in f:
+				words = line.split()
+				if len(words) == 2 and words[0] in ("cold", "restart"):
+					times[words[0]] = words[1]
+	except (IOError, OSError):
+		pass
+	times["cold" if cold else "restart"] = "%.1f" % age
+	try:
+		_write_bytes(BOOT_TIMES, "".join("%s %s\n" % (k, times[k]) for k in sorted(times)).encode("utf-8"))
+	except (IOError, OSError) as e:
+		_log("start-up screen:", e)
 
 
 def _boot_import():
-	"""When enigma2 loads Luma TV during start-up, which is while it loads its plugins (the Videomode
-	plugin sets up the picture then): boot/progress.sh should have finished long before, but if this
-	start-up is quicker than the last one, stop it now. And no spinning wheel on top of the bar."""
-	if not _starting_up():
-		return
-	_stop_progress_animator()
-	if config.plugins.lumatv.bootlogo.value:
+	"""When enigma2 loads Luma TV during start-up: no spinning wheel on top of the bar."""
+	if _starting_up() and config.plugins.lumatv.bootlogo.value:
 		try:
 			from enigma import setSpinnerOnOff
 			setSpinnerOnOff(0)
@@ -2504,83 +2498,35 @@ def _boot_import():
 
 
 def _boot_finish(session):
-	"""At session start: every plugin is loaded and the first channel comes next. Take the bar to 90%
-	and 100%, then wait a moment, so the box has settled and showiframe let go of the video decoder
-	well before the first channel starts."""
-	if not _boot_moving() or not os.path.exists(SHOWIFRAME) or not _starting_up() or _starting_in_standby():
-		return
-	pictures = [os.path.join(BOOT_DIR, name) for name in ("tv_90.mvi", "ready_100.mvi")]
-	if not all(os.path.exists(p) for p in pictures):
+	"""At session start every plugin is loaded and the first channel comes next: tell boot/progress.py to
+	run the bar to 100%, wait for it, then hold it a moment before the first channel. It has stopped by
+	the time this returns, so it never draws once enigma2 starts drawing its own screens, and their
+	first paint covers the whole screen, bar and all."""
+	_note_boot_time()
+	if not _progress_running():
 		return
 	try:
-		_stop_progress_animator()
-		_boot_used[0] = True
-		_wait_showiframe(2.0)
-		_showiframe(pictures[0])  # 90% Starting the TV...
-		time.sleep(1.0)
-		_wait_showiframe(2.0)
-		_showiframe(pictures[1])  # 100% Ready
-		time.sleep(0.3)
-		_wait_showiframe(2.0)
-		time.sleep(BOOT_HOLD)
-	except Exception as e:
+		if config.plugins.lumatv.bootlogo.value and not _starting_in_standby():
+			open(BOOT_DONE, "w").close()
+			until = _monotonic() + 3.0
+			while not os.path.exists(BOOT_READY) and _progress_running() and _monotonic() < until:
+				time.sleep(0.05)
+			if os.path.exists(BOOT_READY):
+				time.sleep(BOOT_HOLD)
+	except (IOError, OSError) as e:
 		_log("start-up screen:", e)
-
-
-def _picture_check(session, since=None, until=None):
-	"""After a start-up with Luma TV's moving progress bar: the first channel should have a picture. If
-	the channel comes in (signal, a video stream) but no picture comes, the video decoder is stuck."""
-	now = time.time()
-	if until is None:
-		until = now + 45
+	_stop_progress_animator()
+	for name in (BOOT_DONE, BOOT_READY):
+		try:
+			os.remove(name)
+		except OSError:
+			pass
 	try:
-		if Screens.Standby.inStandby or not _boot_moving():
-			return
-		service = session.nav.getCurrentService()
-		info = service and service.info()
-		if info:
-			if info.getInfo(iServiceInformation.sVideoWidth) > 0:
-				return  # a picture: fine
-			from enigma import iFrontendInformation
-			feinfo = service.frontendInfo()
-			locked = feinfo is not None and feinfo.getFrontendInfo(iFrontendInformation.lockState) == 1
-			sref = playing_sref(session)
-			# only a channel known to have a picture (the channel check or watching it found it "free"),
-			# so a channel that's just off the air can't count
-			known = bool(sref) and load_checks().get(sref, {}).get("s") == "free"
-			if known and info.getInfo(iServiceInformation.sVideoPID) > 0 and locked and not playing_failed(session):
-				since = since or now
-				if now - since >= PICTURE_WAIT:
-					_picture_stuck(session)
-					return
-			else:
-				since = None
-		else:
-			since = None
-	except Exception as e:
-		_log("picture check:", e)
-		return
-	if now < until:
-		later(3, _picture_check, session, since, until)
-
-
-def _picture_stuck(session):
-	"""The first channel has its signal but no picture: Luma TV's moving start-up screen doesn't suit
-	this box. Use OpenPLi's two pictures only from now on, and offer the restart that clears it."""
-	state = _boot_state()
-	state["simple"] = True
-	_save_boot_state(state)
-	_apply_pre_start(False)
-	_log("picture check: the channel has a signal but no picture - the start-up screen won't move on this box any more")
-
-	def answered(restart):
-		if restart:
-			from Screens.Standby import TryQuitMainloop
-			open_screen(session, TryQuitMainloop, 2)
-	open_screen(session, MessageBox,
-		"The TV picture didn't start. On some boxes Luma TV's moving start-up screen can stop the picture, "
-		"so this box will show the start-up screen without the moving bar from now on.\n\n"
-		"Restart the box now to get the picture back?", MessageBox.TYPE_YESNO, callback=answered)
+		from enigma import getDesktop
+		desktop = getDesktop(0)
+		desktop.resize(desktop.size())  # all of it to be painted (it is anyway at the first paint)
+	except Exception:
+		pass
 
 
 class ChannelSearch(object):
@@ -3638,12 +3584,6 @@ def open_power(session, parent):
 
 def _on_off(value):
 	return "On" if value else "Off"
-
-
-def _boot_setting_text():
-	if not config.plugins.lumatv.bootlogo.value:
-		return "Off"
-	return "On, without the moving bar" if _boot_state().get("simple") else "On"
 
 
 # ---------------------------------------------------------------- TV and box: clock, TV on/off with the box, sound, standby
@@ -4916,7 +4856,7 @@ def open_look_settings(session, parent):
 			("Fit to screen", "", "buttons", "fit"),
 			("Picture", picture_text(), "tv", "picture"),
 			("Match the TV's picture size", _on_off(lc.match_tv.value), "buttons", "matchtv"),
-			("Luma TV start-up screen", _boot_setting_text() if os.path.exists(SHOWIFRAME) else "not on this box", "luma", "bootlogo"),
+			("Luma TV start-up screen", _on_off(lc.bootlogo.value) if os.path.exists(SHOWIFRAME) else "not on this box", "luma", "bootlogo"),
 			("Luma TV guide on GUIDE button", _on_off(lc.guide_button.value), "guide", "guidebutton"),
 			("Home menu on MENU button", _on_off(lc.home_menu.value), "home", "home"),
 			("Colour buttons in channel list", _on_off(lc.channel_buttons.value), "buttons", "buttons"),
@@ -4938,9 +4878,6 @@ def open_look_settings(session, parent):
 				return
 			lc.bootlogo.value = not lc.bootlogo.value
 			_save(lc.bootlogo)
-			state = _boot_state()
-			if state.pop("simple", None):  # switched off and on again: the moving bar gets another go
-				_save_boot_state(state)
 			apply_bootlogo(lc.bootlogo.value)
 			screen.refresh()
 			if lc.bootlogo.value:
@@ -6382,7 +6319,7 @@ def _boot_fit():
 
 def sessionstart(reason, session=None, **kwargs):
 	if reason == 0 and session is not None:
-		_boot_finish(session)  # 90%, 100% and a pause before the first channel
+		_boot_finish(session)  # the bar to 100% and a pause before the first channel
 		try:
 			_fix_start_channel()  # before OpenPLi plays the start-up channel
 		except Exception as e:
@@ -6405,8 +6342,6 @@ def sessionstart(reason, session=None, **kwargs):
 		later(BOOT_DELAY + 45, _offer_easy_settings, session)
 		later(120, _boot_logos)
 		later(RECHECK_HOURS * 3600, _timer_check)
-		if _boot_used[0]:
-			later(20, _picture_check, session)  # the first channel should have a picture
 
 
 def open_menu(session, **kwargs):
@@ -6428,4 +6363,4 @@ def Plugins(**kwargs):
 	]
 
 
-_boot_import()  # while enigma2 starts: no progress pictures while it sets up the picture, no spinning wheel
+_boot_import()  # while enigma2 starts: no spinning wheel on top of the progress bar
